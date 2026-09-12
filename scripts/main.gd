@@ -74,6 +74,8 @@ const REQUIRED_CONFIG_KEYS := {
 		"flash_duration",
 		"cooldown_min",
 		"cooldown_max",
+		"exposure_duration",
+		"exposure_decay_per_second",
 	],
 }
 
@@ -107,6 +109,9 @@ var status_label: Label
 var sanity_label: Label
 var sanity_bar: ProgressBar
 var flash_overlay: ColorRect
+var camera_exposure_bar: ProgressBar
+var camera_exposure_fill: StyleBoxFlat
+var camera_warning_label: Label
 var visited_attractions: Array[bool] = []
 var artwork_view_progress: Array[float] = []
 var ui_layer: CanvasLayer
@@ -341,6 +346,7 @@ func _build_ui() -> void:
 	ui_layer.add_child(coin_label)
 	_update_sanity_ui()
 	_update_energy_ui()
+	_build_camera_warning_ui()
 
 	shop_prompt = Label.new()
 	shop_prompt.position = Vector2(0, view_size.y - 90.0)
@@ -373,6 +379,35 @@ func _build_ui() -> void:
 	flash_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_layer.add_child(flash_overlay)
 	_build_collectible_popup()
+
+func _build_camera_warning_ui() -> void:
+	camera_exposure_bar = ProgressBar.new()
+	camera_exposure_bar.position = Vector2((view_size.x - 300.0) * 0.5, 112.0)
+	camera_exposure_bar.size = Vector2(300.0, 14.0)
+	camera_exposure_bar.min_value = 0.0
+	camera_exposure_bar.max_value = 1.0
+	camera_exposure_bar.show_percentage = false
+	camera_exposure_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color(0.05, 0.06, 0.08, 0.92)
+	background.set_corner_radius_all(4)
+	camera_exposure_bar.add_theme_stylebox_override("background", background)
+	camera_exposure_fill = StyleBoxFlat.new()
+	camera_exposure_fill.bg_color = Color("#f4d35e")
+	camera_exposure_fill.set_corner_radius_all(4)
+	camera_exposure_bar.add_theme_stylebox_override("fill", camera_exposure_fill)
+	camera_exposure_bar.visible = false
+	ui_layer.add_child(camera_exposure_bar)
+
+	camera_warning_label = Label.new()
+	camera_warning_label.position = Vector2(0.0, 130.0)
+	camera_warning_label.size = Vector2(view_size.x, 28.0)
+	camera_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	camera_warning_label.add_theme_font_size_override("font_size", 15)
+	camera_warning_label.add_theme_color_override("font_color", Color("#f4d35e"))
+	camera_warning_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	camera_warning_label.visible = false
+	ui_layer.add_child(camera_warning_label)
 
 func _build_collectible_popup() -> void:
 	collectible_popup = PanelContainer.new()
@@ -674,6 +709,7 @@ func _process(delta: float) -> void:
 		sanity = minf(sanity + sanity_recovery_per_second * delta, sanity_maximum)
 	_update_sanity_ui()
 	_update_energy_ui()
+	_update_camera_warning_ui()
 	if game_over:
 		return
 	_check_map_pickup()
@@ -727,7 +763,53 @@ func _check_level_transitions() -> void:
 func _complete_game() -> void:
 	game_over = true
 	player.set_physics_process(false)
+	camera_exposure_bar.visible = false
+	camera_warning_label.visible = false
 	_show_celebration_page()
+
+func _update_camera_warning_ui() -> void:
+	if camera_exposure_bar == null:
+		return
+	var tracked_camera: CameraTourist
+	var tracked_progress := 0.0
+	var cooling_camera: CameraTourist
+	var cooling_progress := 0.0
+	for crowd_member in crowd_nodes:
+		var tourist := crowd_member as CameraTourist
+		if tourist == null or not is_instance_valid(tourist) or tourist.is_queued_for_deletion():
+			continue
+		if tourist.exposure_progress > cooling_progress:
+			cooling_camera = tourist
+			cooling_progress = tourist.exposure_progress
+		if tourist.is_tracking_player and tourist.exposure_progress > tracked_progress:
+			tracked_camera = tourist
+			tracked_progress = tourist.exposure_progress
+	var source := tracked_camera if tracked_camera != null else cooling_camera
+	var progress := tracked_progress if tracked_camera != null else cooling_progress
+	var show_warning := source != null and progress > 0.01
+	camera_exposure_bar.visible = show_warning
+	camera_warning_label.visible = show_warning
+	if not show_warning:
+		return
+	camera_exposure_bar.value = progress
+	camera_exposure_fill.bg_color = Color("#f4d35e").lerp(Color("#ff3b30"), progress)
+	if tracked_camera == null:
+		camera_warning_label.text = "CAMERA LOST YOU  •  EXPOSURE COOLING"
+		return
+	var screen_position := get_viewport().get_canvas_transform() * source.global_position
+	var safe_screen_rect := Rect2(Vector2.ZERO, view_size)
+	if safe_screen_rect.has_point(screen_position):
+		camera_warning_label.text = "⚠ IN CAMERA FRAME  •  FIND COVER"
+	else:
+		var direction := player.global_position.direction_to(source.global_position)
+		camera_warning_label.text = "⚠ OFF-SCREEN CAMERA %s  •  FIND COVER" % [
+			_direction_arrow(direction)
+		]
+
+func _direction_arrow(direction: Vector2) -> String:
+	if absf(direction.x) > absf(direction.y):
+		return "→" if direction.x > 0.0 else "←"
+	return "↓" if direction.y > 0.0 else "↑"
 
 func _update_energy_ui() -> void:
 	if player == null or energy_bar == null:

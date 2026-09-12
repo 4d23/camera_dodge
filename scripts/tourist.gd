@@ -29,6 +29,8 @@ var rng := RandomNumberGenerator.new()
 var body_color := Color("#5b6ee1")
 var view_radius: float
 var fov_degrees: float
+var exposure_progress := 0.0
+var is_tracking_player := false
 var params: Dictionary = {}
 var type_params: Dictionary = {}
 var tourist_type := "regular"
@@ -128,6 +130,7 @@ func _physics_process(delta: float) -> void:
 func _update_camera_state(delta: float) -> void:
 	match state:
 		CameraState.TRAVEL:
+			_decay_exposure(delta)
 			var is_follower := (
 				tourist_type == "elderly"
 				and not is_tour_guide
@@ -145,16 +148,21 @@ func _update_camera_state(delta: float) -> void:
 			var takes_video := bool(type_params.get("takes_video", false))
 			if takes_video:
 				_update_video(delta)
+			else:
+				_update_exposure(delta)
 			if timer <= 0.0 and not takes_video:
 				state = CameraState.FLASH
 				timer = _param("flash_duration")
-				if _player_is_in_frame():
+				if exposure_progress >= 1.0:
 					photographed.emit()
+				_reset_exposure()
 		CameraState.FLASH:
+			_decay_exposure(delta)
 			if timer <= 0.0:
 				state = CameraState.COOLDOWN
 				timer = rng.randf_range(_param("cooldown_min"), _param("cooldown_max"))
 		CameraState.COOLDOWN:
+			_decay_exposure(delta)
 			if timer <= 0.0:
 				if photo_at_destination:
 					_choose_destination()
@@ -173,9 +181,30 @@ func _update_video(delta: float) -> void:
 		_pick_camera_direction()
 	aim_angle = rotate_toward(aim_angle, aim_target_angle, delta * 1.25)
 	video_hit_timer = maxf(video_hit_timer - delta, 0.0)
-	if video_hit_timer <= 0.0 and _player_is_in_frame():
+	_update_exposure(delta)
+	if video_hit_timer <= 0.0 and exposure_progress >= 1.0:
 		photographed.emit()
 		video_hit_timer = float(type_params.video_hit_interval)
+		_reset_exposure()
+
+func _update_exposure(delta: float) -> void:
+	is_tracking_player = _player_is_in_frame()
+	if not is_tracking_player:
+		_decay_exposure(delta)
+		return
+	var exposure_duration := maxf(_param("exposure_duration"), 0.01)
+	exposure_progress = minf(exposure_progress + delta / exposure_duration, 1.0)
+
+func _decay_exposure(delta: float) -> void:
+	is_tracking_player = false
+	exposure_progress = maxf(
+		exposure_progress - _param("exposure_decay_per_second") * delta,
+		0.0
+	)
+
+func _reset_exposure() -> void:
+	exposure_progress = 0.0
+	is_tracking_player = false
 
 func _update_kid_behavior(delta: float) -> bool:
 	if tourist_type != "kid":
@@ -268,6 +297,7 @@ func _current_travel_target() -> Vector2:
 func _start_photo(at_destination: bool) -> void:
 	photo_at_destination = at_destination
 	state = CameraState.AIM
+	_reset_exposure()
 	desired_velocity = Vector2.ZERO
 	velocity = Vector2.ZERO
 	_pick_camera_direction()
@@ -567,7 +597,12 @@ func _camera_ray_endpoint(ray_angle: float) -> Vector2:
 func _draw_camera_cone() -> void:
 	var takes_video := bool(type_params.get("takes_video", false))
 	var is_video := takes_video and state == CameraState.AIM
-	var color := Color(0.95, 0.12, 0.55, 0.36) if is_video else Color(1.0, 0.82, 0.18, 0.22)
+	var idle_color := (
+		Color(0.95, 0.12, 0.55, 0.22)
+		if is_video
+		else Color(1.0, 0.82, 0.18, 0.18)
+	)
+	var color := idle_color.lerp(Color(1.0, 0.18, 0.12, 0.52), exposure_progress)
 	if state == CameraState.FLASH:
 		color = Color(1.0, 0.18, 0.12, 0.55)
 	var half_fov := deg_to_rad(fov_degrees * 0.5)

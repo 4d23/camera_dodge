@@ -8,8 +8,9 @@ A small Godot 4 top-down survival prototype. Cross a crowded museum from the ent
 2. Run the project (`F6`/`F5`).
 3. Move with WASD or the arrow keys.
 4. Press `Space` to dash in your movement direction.
-5. Yellow cones show a camera being aimed. Leave the frame before it flashes red.
-6. Photos reduce sanity. Negative sanity slows the player and reverses movement controls until sanity recovers. Reach the exit to finish.
+5. Yellow cones show a camera being aimed. Exposure builds while you remain in frame and cools down when you escape or move behind cover.
+6. Leave the frame before the exposure meter fills and the camera flashes red. Off-screen warnings point toward cameras that are tracking you.
+7. Completed photos reduce sanity. Negative sanity slows the player and reverses movement controls until sanity recovers. Reach the exit to finish.
 
 Museum artwork textures are stored under `res://assets/artworks`; characters and environment shapes remain procedurally drawn.
 
@@ -51,5 +52,5 @@ Pull requests run the same suite through GitHub Actions.
 Under `Markers`, drag the entrance, exit, or stairs. The running game reads these scene positions automatically.
 
 ## Demo
-Webpage: https://4d23.github.io/camera_dodge/ 
+Webpage: https://4d23.github.io/camera_dodge/
 Control: W A S D Space (dash)

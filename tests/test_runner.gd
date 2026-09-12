@@ -15,6 +15,7 @@ func _run() -> void:
 	game_params = JSON.parse_string(FileAccess.get_file_as_string("res://config/game_params.json"))
 	await _test_tourist_archetypes()
 	await _test_travel_and_photo_cycle()
+	await _test_camera_exposure_fairness()
 	await _test_separation()
 	await _test_elderly_follow_guide()
 	await _test_seeded_crowd_is_reproducible()
@@ -132,6 +133,51 @@ func _test_travel_and_photo_cycle() -> void:
 	tourist.timer = 0.0
 	tourist._physics_process(0.016)
 	_expect(tourist.state == CameraTourist.CameraState.TRAVEL and tourist.destination_index != first_destination, "tourist chooses another artwork after the destination photo")
+	tourist.queue_free()
+	player.queue_free()
+	await process_frame
+
+func _test_camera_exposure_fairness() -> void:
+	print("Camera exposure fairness")
+	var player := _make_player()
+	var agents: Array = []
+	var tourist := _add_tourist(
+		_spawn_config(player, "regular", game_params.tourist_types.regular, agents, 57),
+		Vector2(100, 100)
+	)
+	agents.append(tourist)
+	tourist.state = CameraTourist.CameraState.AIM
+	tourist.aim_angle = 0.0
+	tourist.aim_target_angle = 0.0
+	player.global_position = tourist.global_position + Vector2(120, 0)
+	tourist._reset_exposure()
+	var exposure_duration := float(game_params.tourist.exposure_duration)
+	tourist._update_exposure(exposure_duration * 0.5)
+	_expect(tourist.is_tracking_player, "camera reports when it is actively tracking the player")
+	_expect(
+		is_equal_approx(tourist.exposure_progress, 0.5),
+		"time inside a camera frame builds gradual exposure"
+	)
+	player.global_position = tourist.global_position + Vector2(-120, 0)
+	var exposure_before_decay := tourist.exposure_progress
+	tourist._update_exposure(0.1)
+	_expect(not tourist.is_tracking_player, "leaving the frame breaks the camera lock")
+	_expect(
+		tourist.exposure_progress < exposure_before_decay,
+		"exposure cools down after the player escapes"
+	)
+
+	var photo_events: Array[int] = [0]
+	tourist.photographed.connect(func(): photo_events[0] += 1)
+	tourist.exposure_progress = 0.99
+	tourist.timer = 0.0
+	tourist._update_camera_state(0.0)
+	_expect(photo_events[0] == 0, "an incomplete camera lock does not damage the player")
+	tourist.state = CameraTourist.CameraState.AIM
+	tourist.exposure_progress = 1.0
+	tourist.timer = 0.0
+	tourist._update_camera_state(0.0)
+	_expect(photo_events[0] == 1, "a completed camera lock triggers the photograph")
 	tourist.queue_free()
 	player.queue_free()
 	await process_frame
