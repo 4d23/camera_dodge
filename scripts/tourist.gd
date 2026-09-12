@@ -1,11 +1,17 @@
 class_name CameraTourist
 extends Node2D
 
-const BODY_FOOT_OFFSET := 16.0
-
 signal photographed
 
 enum CameraState { TRAVEL, AIM, FLASH, COOLDOWN }
+
+const BODY_FOOT_OFFSET := 16.0
+const BODY_COLORS := {
+	"regular": Color("#5b6ee1"),
+	"kid": Color("#ff8c42"),
+	"influencer": Color("#ed5db1"),
+	"elderly": Color("#758c72"),
+}
 
 var player: CharacterBody2D
 var attractions: PackedVector2Array
@@ -84,8 +90,11 @@ func setup(config: Dictionary) -> void:
 		# marching in an exact formation.
 		follow_wobble = Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(2.0, 7.0)
 		_build_line_barrier()
-	body_color = {"regular": Color("#5b6ee1"), "kid": Color("#ff8c42"), "influencer": Color("#ed5db1"), "elderly": Color("#758c72")}.get(tourist_type, Color("#5b6ee1"))
-	walking_speed = rng.randf_range(_param("speed_min"), _param("speed_max")) * float(type_params.get("speed_multiplier", 1.0))
+	body_color = BODY_COLORS.get(tourist_type, BODY_COLORS.regular)
+	walking_speed = (
+		rng.randf_range(_param("speed_min"), _param("speed_max"))
+		* float(type_params.get("speed_multiplier", 1.0))
+	)
 	if tourist_type == "elderly" and not is_tour_guide and is_instance_valid(group_guide):
 		destination = group_guide.destination
 		destination_index = group_guide.destination_index
@@ -107,21 +116,24 @@ func _physics_process(delta: float) -> void:
 		return
 	collision_cooldown = maxf(collision_cooldown - delta, 0.0)
 	avoidance_timer = maxf(avoidance_timer - delta, 0.0)
-	if tourist_type == "kid":
-		kid_dash_cooldown_timer = maxf(kid_dash_cooldown_timer - delta, 0.0)
-		if kid_dash_timer <= 0.0:
-			_try_start_kid_dash()
-		if kid_dash_timer > 0.0:
-			kid_dash_timer = maxf(kid_dash_timer - delta, 0.0)
-			_move_kid_dash(delta)
-			_check_kid_collision()
-			queue_redraw()
-			return
-		_check_kid_collision()
+	if _update_kid_behavior(delta):
+		return
 	timer -= delta
+	_update_camera_state(delta)
+	if line_barrier != null:
+		_update_line_barrier()
+	_record_path_point()
+	queue_redraw()
+
+func _update_camera_state(delta: float) -> void:
 	match state:
 		CameraState.TRAVEL:
-			if tourist_type == "elderly" and not is_tour_guide and is_instance_valid(group_guide):
+			var is_follower := (
+				tourist_type == "elderly"
+				and not is_tour_guide
+				and is_instance_valid(group_guide)
+			)
+			if is_follower:
 				_follow_guide(delta)
 			else:
 				_travel_to_destination(delta)
@@ -130,17 +142,10 @@ func _physics_process(delta: float) -> void:
 				if travel_photo_timer <= 0.0:
 					_start_photo(false)
 		CameraState.AIM:
-			if bool(type_params.get("takes_video", false)):
-				_travel_to_destination(delta)
-				aim_retarget_timer -= delta
-				if aim_retarget_timer <= 0.0:
-					_pick_camera_direction()
-				aim_angle = rotate_toward(aim_angle, aim_target_angle, delta * 1.25)
-				video_hit_timer = maxf(video_hit_timer - delta, 0.0)
-				if video_hit_timer <= 0.0 and _player_is_in_frame():
-					photographed.emit()
-					video_hit_timer = float(type_params.video_hit_interval)
-			if timer <= 0.0 and not bool(type_params.get("takes_video", false)):
+			var takes_video := bool(type_params.get("takes_video", false))
+			if takes_video:
+				_update_video(delta)
+			if timer <= 0.0 and not takes_video:
 				state = CameraState.FLASH
 				timer = _param("flash_duration")
 				if _player_is_in_frame():
@@ -155,12 +160,37 @@ func _physics_process(delta: float) -> void:
 					_choose_destination()
 				photo_at_destination = false
 				state = CameraState.TRAVEL
-				travel_photo_timer = rng.randf_range(_param("travel_photo_min"), _param("travel_photo_max"))
+				travel_photo_timer = rng.randf_range(
+					_param("travel_photo_min"),
+					_param("travel_photo_max")
+				)
 				_set_travel_direction()
-	if line_barrier != null:
-		_update_line_barrier()
-	_record_path_point()
+
+func _update_video(delta: float) -> void:
+	_travel_to_destination(delta)
+	aim_retarget_timer -= delta
+	if aim_retarget_timer <= 0.0:
+		_pick_camera_direction()
+	aim_angle = rotate_toward(aim_angle, aim_target_angle, delta * 1.25)
+	video_hit_timer = maxf(video_hit_timer - delta, 0.0)
+	if video_hit_timer <= 0.0 and _player_is_in_frame():
+		photographed.emit()
+		video_hit_timer = float(type_params.video_hit_interval)
+
+func _update_kid_behavior(delta: float) -> bool:
+	if tourist_type != "kid":
+		return false
+	kid_dash_cooldown_timer = maxf(kid_dash_cooldown_timer - delta, 0.0)
+	if kid_dash_timer <= 0.0:
+		_try_start_kid_dash()
+	if kid_dash_timer <= 0.0:
+		_check_kid_collision()
+		return false
+	kid_dash_timer = maxf(kid_dash_timer - delta, 0.0)
+	_move_kid_dash(delta)
+	_check_kid_collision()
 	queue_redraw()
+	return true
 
 func _set_travel_direction() -> void:
 	var target := _current_travel_target()
@@ -288,7 +318,10 @@ func _follow_guide(delta: float) -> void:
 	if not follower_recovery_path.is_empty() and not _segment_crosses_wall(global_position, trail_target):
 		follower_recovery_path.clear()
 		follower_recovery_index = 0
-	while follower_recovery_index < follower_recovery_path.size() and global_position.distance_to(follower_recovery_path[follower_recovery_index]) <= 18.0:
+	while (
+		follower_recovery_index < follower_recovery_path.size()
+		and global_position.distance_to(follower_recovery_path[follower_recovery_index]) <= 18.0
+	):
 		follower_recovery_index += 1
 	var target := trail_target
 	if follower_recovery_index < follower_recovery_path.size():
@@ -414,7 +447,11 @@ func _try_start_kid_dash() -> void:
 	if kid_dash_cooldown_timer > 0.0:
 		return
 	var to_player := player.global_position - global_position
-	if to_player.length() <= float(type_params.collision_radius) or to_player.length() > float(type_params.dash_detection_radius):
+	var player_distance := to_player.length()
+	if (
+		player_distance <= float(type_params.collision_radius)
+		or player_distance > float(type_params.dash_detection_radius)
+	):
 		return
 	var facing := velocity.normalized() if velocity.length_squared() > 1.0 else desired_velocity.normalized()
 	if facing.length_squared() < 0.5:
@@ -459,7 +496,11 @@ func _pick_camera_direction() -> void:
 	var random_direction := Vector2.from_angle(rng.randf_range(0.0, TAU))
 	var bias := clampf(_param("artwork_aim_bias"), 0.0, 1.0)
 	var blended_direction := random_direction.lerp(artwork_direction, bias).normalized()
-	aim_target_angle = blended_direction.angle() + deg_to_rad(rng.randf_range(-_param("aim_jitter_degrees"), _param("aim_jitter_degrees")))
+	var aim_jitter := _param("aim_jitter_degrees")
+	aim_target_angle = (
+		blended_direction.angle()
+		+ deg_to_rad(rng.randf_range(-aim_jitter, aim_jitter))
+	)
 	aim_retarget_timer = rng.randf_range(_param("aim_retarget_min"), _param("aim_retarget_max"))
 
 func _inside_wall(point: Vector2) -> bool:
@@ -484,7 +525,12 @@ func _player_is_in_frame() -> bool:
 	var relative := (player.global_position - global_position).rotated(-aim_angle)
 	var half_fov := deg_to_rad(fov_degrees * 0.5)
 	var angle_to_player := absf(relative.angle())
-	return relative.length() > 18.0 and relative.length() < view_radius and angle_to_player < half_fov and not _view_blocked()
+	return (
+		relative.length() > 18.0
+		and relative.length() < view_radius
+		and angle_to_player < half_fov
+		and not _view_blocked()
+	)
 
 func _view_blocked() -> bool:
 	for step in range(1, 12):
@@ -501,41 +547,96 @@ func _camera_ray_endpoint(ray_angle: float) -> Vector2:
 		var top_right := Vector2(wall.end.x, wall.position.y)
 		var bottom_right := wall.end
 		var bottom_left := Vector2(wall.position.x, wall.end.y)
-		for edge in [[top_left, top_right], [top_right, bottom_right], [bottom_right, bottom_left], [bottom_left, top_left]]:
-			var intersection = Geometry2D.segment_intersects_segment(ray_start, ray_end, edge[0], edge[1])
+		var edges := [
+			[top_left, top_right],
+			[top_right, bottom_right],
+			[bottom_right, bottom_left],
+			[bottom_left, top_left],
+		]
+		for edge in edges:
+			var intersection: Variant = Geometry2D.segment_intersects_segment(
+				ray_start,
+				ray_end,
+				edge[0],
+				edge[1]
+			)
 			if intersection != null:
 				nearest_distance = minf(nearest_distance, ray_start.distance_to(intersection))
 	return Vector2.from_angle(ray_angle) * nearest_distance
 
+func _draw_camera_cone() -> void:
+	var takes_video := bool(type_params.get("takes_video", false))
+	var is_video := takes_video and state == CameraState.AIM
+	var color := Color(0.95, 0.12, 0.55, 0.36) if is_video else Color(1.0, 0.82, 0.18, 0.22)
+	if state == CameraState.FLASH:
+		color = Color(1.0, 0.18, 0.12, 0.55)
+	var half_fov := deg_to_rad(fov_degrees * 0.5)
+	var cone_origin := Vector2(18, 0).rotated(aim_angle)
+	var arc_points := PackedVector2Array()
+	var arc_segments := 24
+	for index in range(arc_segments + 1):
+		var arc_angle := aim_angle - half_fov + half_fov * 2.0 * index / arc_segments
+		arc_points.append(_camera_ray_endpoint(arc_angle))
+	# Draw a triangle fan because wall-clipped rays may create a concave outline.
+	# A single concave polygon can fail Godot's triangulation at sharp corners.
+	for index in arc_segments:
+		var first := arc_points[index]
+		var second := arc_points[index + 1]
+		if absf((first - cone_origin).cross(second - cone_origin)) > 0.01:
+			draw_colored_polygon(PackedVector2Array([cone_origin, first, second]), color)
+	var outline := PackedVector2Array([cone_origin])
+	outline.append_array(arc_points)
+	outline.append(cone_origin)
+	draw_polyline(outline, color.lightened(0.35), 2.0)
+
 func _draw() -> void:
 	if state == CameraState.AIM or state == CameraState.FLASH:
-		var is_video := bool(type_params.get("takes_video", false)) and state == CameraState.AIM
-		var color := Color(0.95, 0.12, 0.55, 0.36) if is_video else (Color(1.0, 0.82, 0.18, 0.22) if state == CameraState.AIM else Color(1.0, 0.18, 0.12, 0.55))
-		var half_fov := deg_to_rad(fov_degrees * 0.5)
-		var points := PackedVector2Array([Vector2(18, 0).rotated(aim_angle)])
-		var arc_segments := 24
-		for index in range(arc_segments + 1):
-			var arc_angle := aim_angle - half_fov + (half_fov * 2.0 * index / arc_segments)
-			points.append(_camera_ray_endpoint(arc_angle))
-		draw_colored_polygon(points, color)
-		var outline := points.duplicate()
-		outline.append(points[0])
-		draw_polyline(outline, color.lightened(0.35), 2.0)
+		_draw_camera_cone()
 	draw_circle(Vector2.ZERO, 16.0, body_color)
 	draw_circle(Vector2(0, -15), 9.0, Color("#f2c6a0"))
-	var camera_direction := Vector2.from_angle(aim_angle if state != CameraState.TRAVEL else velocity.angle())
+	var camera_direction := Vector2.from_angle(
+		aim_angle if state != CameraState.TRAVEL else velocity.angle()
+	)
 	draw_line(camera_direction * 7.0, camera_direction * 21.0, Color("#222536"), 7.0)
-	var type_label: String = {"kid": "KID", "influencer": "LIVE", "elderly": "GROUP"}.get(tourist_type, "")
+	var type_labels := {"kid": "KID", "influencer": "LIVE", "elderly": "GROUP"}
+	var type_label: String = type_labels.get(tourist_type, "")
 	if is_tour_guide:
 		type_label = "GUIDE"
 	if type_label != "":
-		draw_string(ThemeDB.fallback_font, Vector2(-18, 35), type_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#222536"))
+		draw_string(
+			ThemeDB.fallback_font,
+			Vector2(-18, 35),
+			type_label,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			10,
+			Color("#222536")
+		)
 	if is_tour_guide:
 		# A short pole and bright triangular flag keep the guide readable at a glance.
 		draw_line(Vector2(11, -13), Vector2(11, -52), Color("#5a4632"), 3.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(12, -51), Vector2(34, -44), Vector2(12, -37)]), Color("#f04f4f"))
+		draw_colored_polygon(
+			PackedVector2Array([Vector2(12, -51), Vector2(34, -44), Vector2(12, -37)]),
+			Color("#f04f4f")
+		)
 	if bool(type_params.get("takes_video", false)) and state == CameraState.AIM:
 		draw_circle(Vector2(-25, -30), 5.0, Color("#ff1744"))
-		draw_string(ThemeDB.fallback_font, Vector2(-17, -26), "REC", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#ff1744"))
+		draw_string(
+			ThemeDB.fallback_font,
+			Vector2(-17, -26),
+			"REC",
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			11,
+			Color("#ff1744")
+		)
 	if state == CameraState.AIM and not bool(type_params.get("takes_video", false)):
-		draw_arc(Vector2.ZERO, 23.0, -PI / 2.0, -PI / 2.0 + TAU * (timer / _param("aim_duration")), 24, Color.WHITE, 3.0)
+		draw_arc(
+			Vector2.ZERO,
+			23.0,
+			-PI / 2.0,
+			-PI / 2.0 + TAU * (timer / _param("aim_duration")),
+			24,
+			Color.WHITE,
+			3.0
+		)

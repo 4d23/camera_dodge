@@ -1,7 +1,82 @@
 extends Node2D
 
-const Tourist := preload("res://scripts/tourist.gd")
+const TOURIST_SCRIPT := preload("res://scripts/tourist.gd")
+const BROCHURE_TEXTURE := preload(
+	"res://assets/scene_reference/museum-trifold-brochure-template-design.png"
+)
+const GAME_PARAMS_PATH := "res://config/game_params.json"
 const WORLD_SIZE := Vector2(2400, 1800)
+const MOVEMENT_AREA := Rect2(80, 110, 2240, 1580)
+const STAIRS_INTERACTION_RADIUS := 55.0
+const EXIT_INTERACTION_RADIUS := 60.0
+const MAP_PICKUP_MARGIN := 55.0
+const STAIR_COOLDOWN_DURATION := 1.5
+const FLOOR_CHANGE_OFFSET := Vector2(0, 75)
+const REQUIRED_CONFIG_KEYS := {
+	"player": [
+		"speed",
+		"acceleration",
+		"deceleration",
+		"controller_deadzone",
+		"invulnerability_duration",
+		"dash_speed",
+		"dash_duration",
+		"dash_cooldown",
+		"energy_maximum",
+		"energy_recovery_per_second",
+		"dash_energy_cost",
+	],
+	"sanity": [
+		"maximum",
+		"minimum",
+		"photo_loss",
+		"recovery_per_second",
+		"impaired_threshold",
+		"impaired_speed_multiplier",
+		"reverse_controls",
+	],
+	"artwork": ["view_duration"],
+	"shop": [
+		"starting_coins",
+		"water_price",
+		"water_energy_restore",
+		"water_purchase_duration",
+		"ice_cream_price",
+		"ice_cream_sanity_restore",
+		"ice_cream_purchase_duration",
+	],
+	"crowd": [
+		"tourists_per_100k_pixels",
+		"artwork_density_bias",
+		"minimum_spacing",
+		"start_exclusion_radius",
+		"artwork_exclusion_radius",
+		"exit_exclusion_radius",
+		"type_weights",
+	],
+	"tourist": [
+		"view_radius",
+		"fov_degrees",
+		"speed_min",
+		"speed_max",
+		"separation_radius",
+		"separation_strength",
+		"artwork_aim_bias",
+		"aim_jitter_degrees",
+		"aim_retarget_min",
+		"aim_retarget_max",
+		"destination_arrival_radius",
+		"pathfinding_cell_size",
+		"pathfinding_clearance",
+		"travel_photo_min",
+		"travel_photo_max",
+		"aim_duration",
+		"flash_duration",
+		"cooldown_min",
+		"cooldown_max",
+	],
+}
+
 var view_size: Vector2
 var start_position := Vector2.ZERO
 var exit_position := Vector2.ZERO
@@ -28,7 +103,6 @@ var player: CharacterBody2D
 var exposures := 0
 var sanity: float
 var game_over := false
-var won := false
 var status_label: Label
 var sanity_label: Label
 var sanity_bar: ProgressBar
@@ -66,7 +140,7 @@ func _ready() -> void:
 	if not _load_game_params():
 		return
 	_load_scene_layout()
-	_find_water_shop()
+	_find_shops()
 	visited_attractions.resize(attractions.size())
 	visited_attractions.fill(false)
 	artwork_view_progress.resize(attractions.size())
@@ -74,31 +148,28 @@ func _ready() -> void:
 	_build_player()
 	_build_ui()
 	_spawn_crowd()
-	queue_redraw()
 
 func _load_game_params() -> bool:
-	var file := FileAccess.open("res://config/game_params.json", FileAccess.READ)
+	var file := FileAccess.open(GAME_PARAMS_PATH, FileAccess.READ)
 	if file == null:
-		push_error("Unable to open res://config/game_params.json")
+		push_error("Unable to open %s" % GAME_PARAMS_PATH)
 		return false
-	var parsed = JSON.parse_string(file.get_as_text())
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	if not parsed is Dictionary:
 		push_error("game_params.json must contain a JSON object")
 		return false
 	game_params = parsed
-	var required := {
-		"player": ["speed", "acceleration", "deceleration", "controller_deadzone", "invulnerability_duration", "dash_speed", "dash_duration", "dash_cooldown", "energy_maximum", "energy_recovery_per_second", "dash_energy_cost"],
-		"sanity": ["maximum", "minimum", "photo_loss", "recovery_per_second", "impaired_threshold", "impaired_speed_multiplier", "reverse_controls"],
-		"artwork": ["view_duration"],
-		"shop": ["starting_coins", "water_price", "water_energy_restore", "water_purchase_duration", "ice_cream_price", "ice_cream_sanity_restore", "ice_cream_purchase_duration"],
-		"crowd": ["tourists_per_100k_pixels", "artwork_density_bias", "minimum_spacing", "start_exclusion_radius", "artwork_exclusion_radius", "exit_exclusion_radius", "type_weights"],
-		"tourist": ["view_radius", "fov_degrees", "speed_min", "speed_max", "separation_radius", "separation_strength", "artwork_aim_bias", "aim_jitter_degrees", "aim_retarget_min", "aim_retarget_max", "destination_arrival_radius", "pathfinding_cell_size", "pathfinding_clearance", "travel_photo_min", "travel_photo_max", "aim_duration", "flash_duration", "cooldown_min", "cooldown_max"]
-	}
-	for section_name: String in required:
+	if not _validate_game_params():
+		return false
+	_apply_game_params()
+	return true
+
+func _validate_game_params() -> bool:
+	for section_name: String in REQUIRED_CONFIG_KEYS:
 		if not game_params.has(section_name) or not game_params[section_name] is Dictionary:
 			push_error("game_params.json is missing section: %s" % section_name)
 			return false
-		for key: String in required[section_name]:
+		for key: String in REQUIRED_CONFIG_KEYS[section_name]:
 			if not game_params[section_name].has(key):
 				push_error("game_params.json is missing: %s.%s" % [section_name, key])
 				return false
@@ -109,6 +180,9 @@ func _load_game_params() -> bool:
 		if not game_params.tourist_types.has(type_name):
 			push_error("Missing tourist_types configuration for: %s" % type_name)
 			return false
+	return true
+
+func _apply_game_params() -> void:
 	var artwork: Dictionary = game_params.artwork
 	var crowd: Dictionary = game_params.crowd
 	sanity_maximum = float(game_params.sanity.maximum)
@@ -127,12 +201,17 @@ func _load_game_params() -> bool:
 	# even if a smaller exclusion is accidentally configured later.
 	var longest_initial_range := float(game_params.tourist.view_radius)
 	for type_config in game_params.tourist_types.values():
-		longest_initial_range = maxf(longest_initial_range, float(type_config.get("view_radius", 0.0)))
-		longest_initial_range = maxf(longest_initial_range, float(type_config.get("dash_detection_radius", 0.0)))
+		longest_initial_range = maxf(
+			longest_initial_range,
+			float(type_config.get("view_radius", 0.0))
+		)
+		longest_initial_range = maxf(
+			longest_initial_range,
+			float(type_config.get("dash_detection_radius", 0.0))
+		)
 	start_exclusion_radius = maxf(start_exclusion_radius, longest_initial_range + 40.0)
 	attraction_exclusion_radius = float(crowd.artwork_exclusion_radius)
 	exit_exclusion_radius = float(crowd.exit_exclusion_radius)
-	return true
 
 func _load_scene_layout() -> void:
 	start_position = $Level0/Markers/Entrance.global_position
@@ -141,7 +220,13 @@ func _load_scene_layout() -> void:
 	for floor_index in 2:
 		var level: MuseumLevel = get_node("Level%d" % floor_index)
 		for artwork: MuseumArtwork in level.artwork_nodes():
-			attractions.append({"name": artwork.artwork_name, "room": artwork.room_name, "floor": floor_index, "position": artwork.global_position, "node": artwork})
+			attractions.append({
+				"name": artwork.artwork_name,
+				"room": artwork.room_name,
+				"floor": floor_index,
+				"position": artwork.global_position,
+				"node": artwork,
+			})
 	$Level0.set_active(true)
 	$Level1.set_active(false)
 
@@ -164,7 +249,7 @@ func _build_player() -> void:
 	camera.limit_bottom = int(WORLD_SIZE.y)
 	player.add_child(camera)
 
-func _find_water_shop() -> void:
+func _find_shops() -> void:
 	water_shop = $Level0/Walls/WaterShop
 	ice_cream_shop = $Level0/Walls/IceCreamShop
 	coins = int(game_params.shop.starting_coins)
@@ -376,7 +461,9 @@ func _spawn_crowd() -> void:
 		var regulars_needed := maxi(minimum_regulars - regulars_spawned, 0)
 		var has_room_for_full_group := remaining_slots - elderly_minimum_size >= regulars_needed
 		var must_spawn_regular := elderly_members_left <= 0 and remaining_slots <= regulars_needed
-		var tourist_type := "elderly" if elderly_members_left > 0 else ("regular" if must_spawn_regular else _pick_tourist_type(rng, has_room_for_full_group))
+		var tourist_type := "elderly" if elderly_members_left > 0 else "regular"
+		if elderly_members_left <= 0 and not must_spawn_regular:
+			tourist_type = _pick_tourist_type(rng, has_room_for_full_group)
 		var spawn_position: Vector2
 		var tourist_seed := rng.randi()
 		if tourist_type == "elderly":
@@ -397,7 +484,7 @@ func _spawn_crowd() -> void:
 		if tourist_type == "regular":
 			regulars_spawned += 1
 		positions.append(spawn_position)
-		var tourist := Tourist.new()
+		var tourist := TOURIST_SCRIPT.new()
 		crowd_nodes.append(tourist)
 		tourist.position = spawn_position
 		var is_tour_guide := tourist_type == "elderly" and elderly_member_index == 1
@@ -426,21 +513,24 @@ func _spawn_crowd() -> void:
 		add_child(tourist)
 
 func _crowd_count_for_current_floor() -> int:
-	var movement_area := Rect2(80, 110, 2240, 1580)
-	var usable_area := movement_area.size.x * movement_area.size.y
+	var usable_area := MOVEMENT_AREA.size.x * MOVEMENT_AREA.size.y
 	for wall: Rect2 in _current_level().wall_rects():
-		var covered_area := movement_area.intersection(wall)
+		var covered_area := MOVEMENT_AREA.intersection(wall)
 		usable_area -= covered_area.size.x * covered_area.size.y
 	var density := float(game_params.crowd.tourists_per_100k_pixels)
 	return maxi(roundi(maxf(usable_area, 0.0) / 100000.0 * density), 0)
 
 func _build_tourist_navigation() -> AStarGrid2D:
-	var movement_area := Rect2(80, 110, 2240, 1580)
 	var cell_size := float(game_params.tourist.pathfinding_cell_size)
 	var grid := AStarGrid2D.new()
-	grid.region = Rect2i(0, 0, ceili(movement_area.size.x / cell_size), ceili(movement_area.size.y / cell_size))
+	grid.region = Rect2i(
+		0,
+		0,
+		ceili(MOVEMENT_AREA.size.x / cell_size),
+		ceili(MOVEMENT_AREA.size.y / cell_size)
+	)
 	grid.cell_size = Vector2(cell_size, cell_size)
-	grid.offset = movement_area.position + Vector2.ONE * cell_size * 0.5
+	grid.offset = MOVEMENT_AREA.position + Vector2.ONE * cell_size * 0.5
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 	var clearance := float(game_params.tourist.pathfinding_clearance)
@@ -468,7 +558,12 @@ func _sample_elderly_group_size(rng: RandomNumberGenerator, elderly_params: Dict
 	var normal_sample := sqrt(-2.0 * log(uniform_a)) * cos(TAU * uniform_b)
 	return clampi(roundi(mean + normal_sample * standard_deviation), minimum_size, maximum_size)
 
-func _sample_elderly_group_layout(rng: RandomNumberGenerator, existing_positions: Array[Vector2], group_size: int, spacing: float) -> Dictionary:
+func _sample_elderly_group_layout(
+	rng: RandomNumberGenerator,
+	existing_positions: Array[Vector2],
+	group_size: int,
+	spacing: float
+) -> Dictionary:
 	for attempt in 80:
 		var anchor := _sample_crowd_position(rng, existing_positions)
 		var base_angle := rng.randf_range(0.0, TAU)
@@ -481,7 +576,13 @@ func _sample_elderly_group_layout(rng: RandomNumberGenerator, existing_positions
 	# level geometry. Keep the fallback together instead of flipping individuals.
 	return {"anchor": _sample_crowd_position(rng, existing_positions), "direction": Vector2.LEFT}
 
-func _elderly_line_fits(anchor: Vector2, direction: Vector2, group_size: int, spacing: float, existing_positions: Array[Vector2]) -> bool:
+func _elderly_line_fits(
+	anchor: Vector2,
+	direction: Vector2,
+	group_size: int,
+	spacing: float,
+	existing_positions: Array[Vector2]
+) -> bool:
 	# Check the continuous line as well as member centers so a thin wall cannot
 	# slip through a gap between two tourists.
 	var line_length := spacing * maxi(group_size - 1, 0)
@@ -495,7 +596,11 @@ func _elderly_line_fits(anchor: Vector2, direction: Vector2, group_size: int, sp
 			return false
 		if _inside_wall(point):
 			return false
-		if point.distance_to(start_position) < start_exclusion_radius or point.distance_to(exit_position) < exit_exclusion_radius:
+		var is_in_protected_area := (
+			point.distance_to(start_position) < start_exclusion_radius
+			or point.distance_to(exit_position) < exit_exclusion_radius
+		)
+		if is_in_protected_area:
 			return false
 		for destination in attractions:
 			if destination.floor == current_floor and point.distance_to(destination.position) < attraction_exclusion_radius:
@@ -572,35 +677,57 @@ func _process(delta: float) -> void:
 	if game_over:
 		return
 	_check_map_pickup()
-	_update_water_shop(delta)
+	_update_shops(delta)
+	_update_artwork_visits(delta)
+	_check_level_transitions()
+
+func _update_artwork_visits(delta: float) -> void:
 	for index in attractions.size():
 		if visited_attractions[index]:
 			continue
 		var artwork_node: MuseumArtwork = attractions[index].node
-		var is_viewing: bool = attractions[index].floor == current_floor and artwork_node.contains_world_point(player.global_position)
+		var is_viewing: bool = (
+			attractions[index].floor == current_floor
+			and artwork_node.contains_world_point(player.global_position)
+		)
 		if is_viewing:
 			artwork_view_progress[index] += delta
 			var remaining := maxf(artwork_view_duration - artwork_view_progress[index], 0.0)
-			artwork_node.set_view_progress(artwork_view_progress[index] / artwork_view_duration, remaining)
+			artwork_node.set_view_progress(
+				artwork_view_progress[index] / artwork_view_duration,
+				remaining
+			)
 			status_label.text = "Viewing %s… %.1fs" % [attractions[index].name, remaining]
 			if artwork_view_progress[index] >= artwork_view_duration:
-				visited_attractions[index] = true
-				artwork_node.set_view_progress(0.0, 0.0)
-				artwork_node.set_visited(true)
-				_show_collectible(artwork_node.artwork_texture, attractions[index].name)
-				status_label.text = "%s visited!" % attractions[index].name
-				_update_art_text()
-				queue_redraw()
+				_complete_artwork_visit(index, artwork_node)
 		else:
 			artwork_view_progress[index] = 0.0
 			artwork_node.set_view_progress(0.0, 0.0)
-	if player.position.distance_to(stairs_position) < 55.0 and stair_cooldown <= 0.0:
+
+func _complete_artwork_visit(index: int, artwork_node: MuseumArtwork) -> void:
+	visited_attractions[index] = true
+	artwork_node.set_view_progress(0.0, 0.0)
+	artwork_node.set_visited(true)
+	_show_collectible(artwork_node.artwork_texture, attractions[index].name)
+	status_label.text = "%s visited!" % attractions[index].name
+	_update_art_text()
+
+func _check_level_transitions() -> void:
+	if (
+		player.position.distance_to(stairs_position) < STAIRS_INTERACTION_RADIUS
+		and stair_cooldown <= 0.0
+	):
 		_switch_floor()
-	if current_floor == 0 and player.position.distance_to(exit_position) < 60.0:
-		game_over = true
-		player.set_physics_process(false)
-		_show_celebration_page()
-		queue_redraw()
+	if (
+		current_floor == 0
+		and player.position.distance_to(exit_position) < EXIT_INTERACTION_RADIUS
+	):
+		_complete_game()
+
+func _complete_game() -> void:
+	game_over = true
+	player.set_physics_process(false)
+	_show_celebration_page()
 
 func _update_energy_ui() -> void:
 	if player == null or energy_bar == null:
@@ -609,7 +736,7 @@ func _update_energy_ui() -> void:
 	energy_value_label.text = "ENERGY  %d / %d" % [roundi(player.energy), roundi(player.maximum_energy)]
 	coin_label.text = "COINS  %d" % coins
 
-func _update_water_shop(delta: float) -> void:
+func _update_shops(delta: float) -> void:
 	var shop_kind := ""
 	if current_floor == 0 and water_shop.player_is_next_to(player.global_position):
 		shop_kind = "water"
@@ -630,7 +757,11 @@ func _update_water_shop(delta: float) -> void:
 	var is_water := shop_kind == "water"
 	var item_name := "Water" if is_water else "Ice cream"
 	var price := int(game_params.shop.water_price if is_water else game_params.shop.ice_cream_price)
-	var duration := float(game_params.shop.water_purchase_duration if is_water else game_params.shop.ice_cream_purchase_duration)
+	var duration := float(
+		game_params.shop.water_purchase_duration
+		if is_water
+		else game_params.shop.ice_cream_purchase_duration
+	)
 	water_progress_bar.max_value = duration
 	if not shop_purchase_available:
 		water_progress_bar.value = water_progress_bar.max_value
@@ -644,7 +775,12 @@ func _update_water_shop(delta: float) -> void:
 	shop_purchase_progress += delta
 	water_progress_bar.value = shop_purchase_progress
 	var remaining := maxf(duration - shop_purchase_progress, 0.0)
-	shop_prompt.text = "Getting %s… %.1fs  •  %d coin%s" % [item_name.to_lower(), remaining, price, "" if price == 1 else "s"]
+	shop_prompt.text = "Getting %s… %.1fs  •  %d coin%s" % [
+		item_name.to_lower(),
+		remaining,
+		price,
+		"" if price == 1 else "s",
+	]
 	if shop_purchase_progress >= duration:
 		coins -= price
 		if is_water:
@@ -663,10 +799,14 @@ func _check_map_pickup() -> void:
 	if has_map:
 		return
 	for wall in _current_level().get_node("Walls").get_children():
-		if wall.structure_type == "registration_desk" and wall.world_rect().grow(55.0).has_point(player.global_position):
+		var is_near_registration: bool = (
+			wall.structure_type == "registration_desk"
+			and wall.world_rect().grow(MAP_PICKUP_MARGIN).has_point(player.global_position)
+		)
+		if is_near_registration:
 			has_map = true
 			minimap.visible = true
-			_show_collectible(load("res://assets/scene_reference/museum-trifold-brochure-template-design.png") as Texture2D, "INFORMATION BROCHURE")
+			_show_collectible(BROCHURE_TEXTURE, "INFORMATION BROCHURE")
 			status_label.text = "Museum map collected!"
 			return
 
@@ -675,8 +815,8 @@ func _switch_floor() -> void:
 	current_floor = 1 - current_floor
 	_current_level().set_active(true)
 	stairs_position = _current_level().get_node("Markers/Stairs").global_position
-	stair_cooldown = 1.5
-	player.position += Vector2(0, 75)
+	stair_cooldown = STAIR_COOLDOWN_DURATION
+	player.position += FLOOR_CHANGE_OFFSET
 	floor_label.text = "LEVEL %d" % current_floor
 	minimap.set_level(_current_level(), current_floor)
 	status_label.text = "Entered Level %d" % current_floor
@@ -685,7 +825,6 @@ func _switch_floor() -> void:
 			tourist.queue_free()
 	crowd_nodes.clear()
 	_spawn_crowd()
-	queue_redraw()
 
 func _current_level() -> MuseumLevel:
 	return get_node("Level%d" % current_floor) as MuseumLevel
@@ -742,7 +881,10 @@ func _show_celebration_page() -> void:
 		result.text = "PERFECT RUN — YOU STAYED OUT OF EVERY FRAME!"
 		result.add_theme_color_override("font_color", Color("#70e0a1"))
 	else:
-		result.text = "You made it, but the cameras caught you %d time%s." % [exposures, "" if exposures == 1 else "s"]
+		result.text = "You made it, but the cameras caught you %d time%s." % [
+			exposures,
+			"" if exposures == 1 else "s",
+		]
 	page.add_child(result)
 
 	var restart_hint := Label.new()
@@ -764,6 +906,3 @@ func _update_sanity_ui() -> void:
 
 func _update_art_text() -> void:
 	art_label.text = "ART %d / %d" % [_visited_count(), attractions.size()]
-
-func _draw() -> void:
-	pass

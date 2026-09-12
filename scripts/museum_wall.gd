@@ -51,9 +51,24 @@ func _draw() -> void:
 	match structure_type:
 		"registration_desk":
 			var desk_height := minf(visual_height, 48.0)
-			var desk_front := _draw_extruded_box(rect, desk_height, Color("#594638"), Color("#6c513b"), Color("#49372c"))
-			draw_line(Vector2(desk_front.position.x, desk_front.position.y + 9.0), Vector2(desk_front.end.x, desk_front.position.y + 9.0), Color("#d8b081"), 4.0)
-			_draw_centered_label_at(structure_label if structure_label != "" else "REGISTRATION", desk_front.get_center() + Vector2(0, 5), Color.WHITE)
+			var desk_front := _draw_extruded_box(
+				rect,
+				desk_height,
+				Color("#594638"),
+				Color("#6c513b"),
+				Color("#49372c")
+			)
+			draw_line(
+				Vector2(desk_front.position.x, desk_front.position.y + 9.0),
+				Vector2(desk_front.end.x, desk_front.position.y + 9.0),
+				Color("#d8b081"),
+				4.0
+			)
+			_draw_centered_label_at(
+				structure_label if structure_label != "" else "REGISTRATION",
+				desk_front.get_center() + Vector2(0, 5),
+				Color.WHITE
+			)
 		"information_kiosk":
 			draw_rect(rect, Color("#315d73"), true)
 			draw_rect(rect.grow(-6.0), Color("#78a9b8"), true)
@@ -65,7 +80,13 @@ func _draw() -> void:
 		_:
 			_draw_extruded_box(rect, visual_height, Color("#655d54"), Color("#9f8e7b"), Color("#786958"))
 
-func _draw_extruded_box(rect: Rect2, height: float, top_color: Color, front_color: Color, side_color: Color) -> Rect2:
+func _draw_extruded_box(
+	rect: Rect2,
+	height: float,
+	top_color: Color,
+	front_color: Color,
+	side_color: Color
+) -> Rect2:
 	if height <= 0.0:
 		draw_rect(rect, top_color, true)
 		return rect
@@ -87,6 +108,19 @@ func _draw_extruded_box(rect: Rect2, height: float, top_color: Color, front_colo
 func _draw_centered_label(text: String, color: Color, font_size := 12) -> void:
 	_draw_centered_label_at(text, Vector2.ZERO, color, font_size)
 
-func _draw_centered_label_at(text: String, center: Vector2, color: Color, font_size := 12) -> void:
+func _draw_centered_label_at(
+	text: String,
+	center: Vector2,
+	color: Color,
+	font_size := 12
+) -> void:
 	var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	draw_string(ThemeDB.fallback_font, center + Vector2(-text_size.x * 0.5, text_size.y * 0.3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	draw_string(
+		ThemeDB.fallback_font,
+		center + Vector2(-text_size.x * 0.5, text_size.y * 0.3),
+		text,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		font_size,
+		color
+	)

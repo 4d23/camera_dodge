@@ -1,8 +1,8 @@
 extends SceneTree
 
-const MainScene := preload("res://main.tscn")
-const TouristScript := preload("res://scripts/tourist.gd")
-const PlayerScript := preload("res://scripts/player.gd")
+const MAIN_SCENE := preload("res://main.tscn")
+const TOURIST_SCRIPT := preload("res://scripts/tourist.gd")
+const PLAYER_SCRIPT := preload("res://scripts/player.gd")
 
 var failures := 0
 var assertions := 0
@@ -56,7 +56,7 @@ func _spawn_config(player: CharacterBody2D, archetype: String, type_params: Dict
 	}
 
 func _add_tourist(config: Dictionary, position: Vector2) -> CameraTourist:
-	var tourist := TouristScript.new()
+	var tourist := TOURIST_SCRIPT.new()
 	tourist.position = position
 	tourist.setup(config)
 	get_root().add_child(tourist)
@@ -67,8 +67,8 @@ func _test_tourist_archetypes() -> void:
 	print("Tourist archetypes")
 	var player := _make_player()
 	var agents: Array = []
-	var kid := TouristScript.new()
-	var influencer := TouristScript.new()
+	var kid := TOURIST_SCRIPT.new()
+	var influencer := TOURIST_SCRIPT.new()
 	agents.assign([kid, influencer])
 	kid.position = Vector2(100, 100)
 	influencer.position = Vector2(200, 100)
@@ -110,7 +110,7 @@ func _test_travel_and_photo_cycle() -> void:
 	var player := CharacterBody2D.new()
 	get_root().add_child(player)
 	var agents: Array = []
-	var tourist := TouristScript.new()
+	var tourist := TOURIST_SCRIPT.new()
 	agents.append(tourist)
 	tourist.position = Vector2(100, 100)
 	tourist.setup(_spawn_config(player, "regular", game_params.tourist_types.regular, agents, 55))
@@ -141,8 +141,8 @@ func _test_separation() -> void:
 	var player := CharacterBody2D.new()
 	get_root().add_child(player)
 	var agents: Array = []
-	var first := TouristScript.new()
-	var second := TouristScript.new()
+	var first := TOURIST_SCRIPT.new()
+	var second := TOURIST_SCRIPT.new()
 	agents.assign([first, second])
 	first.position = Vector2(100, 100)
 	second.position = Vector2(115, 100)
@@ -164,8 +164,8 @@ func _test_elderly_follow_guide() -> void:
 	var player := CharacterBody2D.new()
 	get_root().add_child(player)
 	var agents: Array = []
-	var guide := TouristScript.new()
-	var follower := TouristScript.new()
+	var guide := TOURIST_SCRIPT.new()
+	var follower := TOURIST_SCRIPT.new()
 	agents.assign([guide, follower])
 	var guide_config := _spawn_config(player, "elderly", game_params.tourist_types.elderly, agents, 20)
 	guide_config.is_tour_guide = true
@@ -192,7 +192,7 @@ func _test_elderly_follow_guide() -> void:
 
 func _test_seeded_crowd_is_reproducible() -> void:
 	print("Seeded crowd spawning")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	game.set_process(false)
@@ -211,7 +211,7 @@ func _test_seeded_crowd_is_reproducible() -> void:
 
 func _test_density_controls_crowd_size() -> void:
 	print("Area-based crowd density")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	game.set_process(false)
@@ -227,7 +227,7 @@ func _test_density_controls_crowd_size() -> void:
 
 func _test_astar_travel_paths() -> void:
 	print("A* tourist navigation")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	game.set_process(false)
@@ -259,7 +259,7 @@ func _test_astar_travel_paths() -> void:
 
 func _test_player_starts_outside_camera_frames() -> void:
 	print("Safe entrance spawning")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	game.set_process(false)
@@ -278,7 +278,7 @@ func _test_player_starts_outside_camera_frames() -> void:
 
 func _test_elderly_group_size_distribution() -> void:
 	print("Elderly group size distribution")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	game.set_process(false)
@@ -300,7 +300,7 @@ func _test_elderly_group_size_distribution() -> void:
 
 func _test_crowd_reaches_photo_state() -> void:
 	print("Live crowd photo cycle")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	game.set_process(false)
@@ -327,7 +327,7 @@ func _test_crowd_reaches_photo_state() -> void:
 
 func _test_structures_block_camera_view() -> void:
 	print("Camera cover structures")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	game.set_process(false)
@@ -341,7 +341,7 @@ func _test_structures_block_camera_view() -> void:
 	var player := CharacterBody2D.new()
 	player.position = Vector2(desk_rect.end.x + 25.0, desk.global_position.y)
 	get_root().add_child(player)
-	var tourist := TouristScript.new()
+	var tourist := TOURIST_SCRIPT.new()
 	tourist.position = Vector2(desk_rect.position.x - 25.0, desk.global_position.y)
 	var agents: Array = [tourist]
 	var cover_config := _spawn_config(player, "influencer", game_params.tourist_types.influencer, agents, 80)
@@ -363,7 +363,7 @@ func _test_structures_block_camera_view() -> void:
 
 func _make_player() -> CharacterBody2D:
 	var player := CharacterBody2D.new()
-	player.set_script(PlayerScript)
+	player.set_script(PLAYER_SCRIPT)
 	player.configure(game_params.player)
 	var collision := CollisionShape2D.new()
 	var shape := CircleShape2D.new()
@@ -397,7 +397,7 @@ func _test_controls() -> void:
 
 func _test_artwork_and_entry_exit() -> void:
 	print("Artwork, entrance, and exit")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	game.set_process(false)
@@ -430,7 +430,7 @@ func _test_artwork_and_entry_exit() -> void:
 
 func _test_sanity_system() -> void:
 	print("Sanity system")
-	var game := MainScene.instantiate()
+	var game := MAIN_SCENE.instantiate()
 	get_root().add_child(game)
 	await process_frame
 	for tourist in game.crowd_nodes:

@@ -46,54 +46,16 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_update_depth_z_index()
 
-func _update_depth_z_index() -> void:
-	# The player's origin is already aligned with the character's feet.
-	z_index = int(round(global_position.y))
-
 func _physics_process(delta: float) -> void:
 	energy = minf(energy + energy_recovery_per_second * delta, maximum_energy)
-	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-	var wasd := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
-	)
-	if wasd.length_squared() > 0.0:
-		direction = wasd.normalized()
-	var analog_direction := Vector2(
-		Input.get_joy_axis(0, JOY_AXIS_LEFT_X),
-		Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
-	)
-	if analog_direction.length() >= controller_deadzone:
-		direction = analog_direction.limit_length(1.0)
-	if sanity_impaired and sanity_reverse_controls:
-		direction = -direction
+	var direction := _movement_input()
 	if direction.length_squared() > 0.0:
 		last_move_direction = direction.normalized()
-	var dash_pressed := Input.is_physical_key_pressed(KEY_SPACE) or (InputMap.has_action("dash") and Input.is_action_pressed("dash"))
-	if dash_pressed and not dash_was_pressed and dash_cooldown_timer <= 0.0 and dash_timer <= 0.0 and energy >= dash_energy_cost:
-		dash_direction = last_move_direction
-		dash_timer = dash_duration
-		dash_cooldown_timer = dash_cooldown
-		energy -= dash_energy_cost
-	dash_was_pressed = dash_pressed
-	if knockback_timer > 0.0:
-		knockback_timer -= delta
-		velocity = knockback_velocity
-	elif dash_timer > 0.0:
-		dash_timer -= delta
-		velocity = dash_direction * dash_speed
-	else:
-		var movement_speed := speed * (sanity_speed_multiplier if sanity_impaired else 1.0)
-		var target_velocity := direction * movement_speed
-		var change_rate := acceleration if direction.length_squared() > 0.0 else deceleration
-		velocity = velocity.move_toward(target_velocity, change_rate * delta)
+	_update_dash_input()
+	_update_velocity(direction, delta)
 	dash_cooldown_timer = maxf(dash_cooldown_timer - delta, 0.0)
 	move_and_slide()
-	if invulnerable:
-		invulnerability_timer -= delta
-		if invulnerability_timer <= 0.0:
-			invulnerable = false
-	character_sprite.visible = not invulnerable or int(invulnerability_timer * 12.0) % 2 != 0
+	_update_invulnerability(delta)
 	queue_redraw()
 
 func hit() -> void:
@@ -131,11 +93,85 @@ func set_sanity_effect(impaired: bool, speed_multiplier: float, reverse_controls
 	sanity_speed_multiplier = speed_multiplier
 	sanity_reverse_controls = reverse_controls
 
+func _movement_input() -> Vector2:
+	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var wasd := Vector2(
+		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
+	)
+	if wasd.length_squared() > 0.0:
+		direction = wasd.normalized()
+	var analog_direction := Vector2(
+		Input.get_joy_axis(0, JOY_AXIS_LEFT_X),
+		Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
+	)
+	if analog_direction.length() >= controller_deadzone:
+		direction = analog_direction.limit_length(1.0)
+	if sanity_impaired and sanity_reverse_controls:
+		direction = -direction
+	return direction
+
+func _update_dash_input() -> void:
+	var dash_pressed := Input.is_physical_key_pressed(KEY_SPACE)
+	dash_pressed = dash_pressed or (
+		InputMap.has_action("dash") and Input.is_action_pressed("dash")
+	)
+	var can_dash := (
+		not dash_was_pressed
+		and dash_cooldown_timer <= 0.0
+		and dash_timer <= 0.0
+		and energy >= dash_energy_cost
+	)
+	if dash_pressed and can_dash:
+		dash_direction = last_move_direction
+		dash_timer = dash_duration
+		dash_cooldown_timer = dash_cooldown
+		energy -= dash_energy_cost
+	dash_was_pressed = dash_pressed
+
+func _update_velocity(direction: Vector2, delta: float) -> void:
+	if knockback_timer > 0.0:
+		knockback_timer -= delta
+		velocity = knockback_velocity
+	elif dash_timer > 0.0:
+		dash_timer -= delta
+		velocity = dash_direction * dash_speed
+	else:
+		var movement_speed := speed * (sanity_speed_multiplier if sanity_impaired else 1.0)
+		var target_velocity := direction * movement_speed
+		var change_rate := acceleration if direction.length_squared() > 0.0 else deceleration
+		velocity = velocity.move_toward(target_velocity, change_rate * delta)
+
+func _update_invulnerability(delta: float) -> void:
+	if invulnerable:
+		invulnerability_timer -= delta
+		if invulnerability_timer <= 0.0:
+			invulnerable = false
+	character_sprite.visible = not invulnerable or int(invulnerability_timer * 12.0) % 2 != 0
+
+func _update_depth_z_index() -> void:
+	# The player's origin is already aligned with the character's feet.
+	z_index = int(round(global_position.y))
+
 func _draw() -> void:
 	if debug_show_foot_circle:
 		draw_circle(Vector2.ZERO, FOOT_COLLISION_RADIUS, Color(0.1, 1.0, 0.25, 0.2))
-		draw_arc(Vector2.ZERO, FOOT_COLLISION_RADIUS, 0.0, TAU, 32, Color(0.1, 1.0, 0.25, 0.95), 2.0, true)
+		draw_arc(
+			Vector2.ZERO,
+			FOOT_COLLISION_RADIUS,
+			0.0,
+			TAU,
+			32,
+			Color(0.1, 1.0, 0.25, 0.95),
+			2.0,
+			true
+		)
 	if invulnerable and int(invulnerability_timer * 12.0) % 2 == 0:
 		return
 	if dash_timer > 0.0:
-		draw_line(-dash_direction * 22.0, -dash_direction * 48.0, Color(1.0, 0.85, 0.3, 0.7), 8.0)
+		draw_line(
+			-dash_direction * 22.0,
+			-dash_direction * 48.0,
+			Color(1.0, 0.85, 0.3, 0.7),
+			8.0
+		)

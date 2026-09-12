@@ -25,7 +25,10 @@ func _draw() -> void:
 		return
 
 	var available_rect := Rect2(Vector2.ZERO, size)
-	var scale_factor := minf(available_rect.size.x / WORLD_SIZE.x, available_rect.size.y / WORLD_SIZE.y)
+	var scale_factor := minf(
+		available_rect.size.x / WORLD_SIZE.x,
+		available_rect.size.y / WORLD_SIZE.y
+	)
 	var map_size := WORLD_SIZE * scale_factor
 	var map_rect := Rect2(available_rect.position + (available_rect.size - map_size) * 0.5, map_size)
 	draw_rect(map_rect, Color(0.08, 0.10, 0.12, 0.58), true)
@@ -42,7 +45,10 @@ func _draw() -> void:
 		clampf(player.global_position.y, half_view.y, WORLD_SIZE.y - half_view.y)
 	)
 	var visible_world_rect := Rect2(camera_center - half_view, viewport_size)
-	var visible_map_rect := Rect2(map_rect.position + visible_world_rect.position * scale_factor, visible_world_rect.size * scale_factor)
+	var visible_map_rect := Rect2(
+		map_rect.position + visible_world_rect.position * scale_factor,
+		visible_world_rect.size * scale_factor
+	)
 	draw_rect(visible_map_rect, Color(0.21, 0.84, 1.0, 0.12), true)
 	draw_rect(visible_map_rect, Color("#36d7ff"), false, 2.0)
 
