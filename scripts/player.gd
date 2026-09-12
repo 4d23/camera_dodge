@@ -15,6 +15,8 @@ var invulnerability_duration: float
 var dash_speed: float
 var dash_duration: float
 var dash_cooldown: float
+var dash_trail_sample_interval := 0.035
+var dash_trail_fade_duration := 0.28
 var maximum_energy: float
 var energy_recovery_per_second: float
 var dash_energy_cost: float
@@ -25,6 +27,7 @@ var invulnerability_timer := 0.0
 var dash_timer := 0.0
 var dash_cooldown_timer := 0.0
 var dash_was_pressed := false
+var dash_trail_sample_timer := 0.0
 var last_move_direction := Vector2.RIGHT
 var dash_direction := Vector2.RIGHT
 var knockback_timer := 0.0
@@ -55,6 +58,7 @@ func _physics_process(delta: float) -> void:
 	_update_velocity(direction, delta)
 	dash_cooldown_timer = maxf(dash_cooldown_timer - delta, 0.0)
 	move_and_slide()
+	_update_dash_trail(delta)
 	_update_invulnerability(delta)
 	queue_redraw()
 
@@ -79,6 +83,8 @@ func configure(params: Dictionary) -> void:
 	dash_speed = float(params.dash_speed)
 	dash_duration = float(params.dash_duration)
 	dash_cooldown = float(params.dash_cooldown)
+	dash_trail_sample_interval = float(params.dash_trail_sample_interval)
+	dash_trail_fade_duration = float(params.dash_trail_fade_duration)
 	maximum_energy = float(params.energy_maximum)
 	energy_recovery_per_second = float(params.energy_recovery_per_second)
 	dash_energy_cost = float(params.dash_energy_cost)
@@ -148,6 +154,41 @@ func _update_invulnerability(delta: float) -> void:
 		if invulnerability_timer <= 0.0:
 			invulnerable = false
 	character_sprite.visible = not invulnerable or int(invulnerability_timer * 12.0) % 2 != 0
+
+func _update_dash_trail(delta: float) -> void:
+	if dash_timer <= 0.0:
+		dash_trail_sample_timer = 0.0
+		return
+	dash_trail_sample_timer -= delta
+	if dash_trail_sample_timer > 0.0:
+		return
+	dash_trail_sample_timer = dash_trail_sample_interval
+	_spawn_dash_afterimage()
+
+func _spawn_dash_afterimage() -> void:
+	var world_parent := get_parent()
+	if world_parent == null or character_sprite == null:
+		return
+	var afterimage := Sprite2D.new()
+	afterimage.name = "DashAfterimage"
+	afterimage.texture = character_sprite.texture
+	afterimage.modulate = Color(0.25, 0.92, 1.0, 0.34)
+	afterimage.z_as_relative = false
+	afterimage.z_index = z_index - 1
+	afterimage.add_to_group("dash_trails")
+	world_parent.add_child(afterimage)
+	afterimage.global_transform = character_sprite.global_transform
+	var fade := afterimage.create_tween()
+	fade.set_parallel(true)
+	fade.tween_property(afterimage, "modulate:a", 0.0, dash_trail_fade_duration)
+	fade.tween_property(
+		afterimage,
+		"scale",
+		afterimage.scale * 0.88,
+		dash_trail_fade_duration
+	)
+	fade.set_parallel(false)
+	fade.tween_callback(afterimage.queue_free)
 
 func _update_depth_z_index() -> void:
 	# The player's origin is already aligned with the character's feet.

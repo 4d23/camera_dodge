@@ -438,6 +438,10 @@ func _test_controls() -> void:
 	player._physics_process(0.016)
 	_expect(player.dash_timer > 0.0, "dash input starts a dash")
 	_expect(player.velocity.length() >= player.dash_speed - 0.1, "dash reaches configured speed")
+	var dash_trails := get_nodes_in_group("dash_trails")
+	_expect(not dash_trails.is_empty(), "dashing creates a fading player trail")
+	for trail in dash_trails:
+		trail.queue_free()
 	player.queue_free()
 	await process_frame
 
@@ -486,6 +490,11 @@ func _test_sanity_system() -> void:
 		game.player.invulnerable = false
 		game._on_photographed()
 	_expect(game.sanity < initial_sanity, "photos reduce sanity")
+	_expect(game.camera_shake_timer > 0.0, "a photo impact starts camera shake")
+	_expect(game.flash_overlay.color.a >= 0.8, "a photo creates a strong screen flash")
+	_expect(game.damage_tint_overlay.color.a > 0.0, "a photo adds a lingering damage tint")
+	_expect(game.sanity_vignette.damage_pulse > 0.0, "sanity damage pulses the screen edges")
+	_expect(not get_nodes_in_group("impact_effects").is_empty(), "a photo creates impact particles")
 	_expect(game.sanity < game.sanity_impaired_threshold, "repeated photos can push sanity below the impairment threshold")
 	game._update_sanity_ui()
 	_expect(game.player.sanity_impaired, "negative sanity impairs the player")

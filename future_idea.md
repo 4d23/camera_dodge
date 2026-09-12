@@ -37,3 +37,7 @@
 9. ~Raytracing to get the proper cone~
 10. Rander when player reach the area to speed it up
 11. Player can take picture or player has parents following them and they force player to take pictures
+12. Reward optional artworks with coins, score, or temporary abilities.
+13. Give each floor a distinct challenge or tourist composition.
+14. Walk and dash animation
+15. Directional character facing

@@ -1,6 +1,8 @@
 extends Node2D
 
 const TOURIST_SCRIPT := preload("res://scripts/tourist.gd")
+const IMPACT_BURST_SCRIPT := preload("res://scripts/impact_burst.gd")
+const SANITY_VIGNETTE_SCRIPT := preload("res://scripts/sanity_vignette.gd")
 const BROCHURE_TEXTURE := preload(
 	"res://assets/scene_reference/museum-trifold-brochure-template-design.png"
 )
@@ -22,6 +24,8 @@ const REQUIRED_CONFIG_KEYS := {
 		"dash_speed",
 		"dash_duration",
 		"dash_cooldown",
+		"dash_trail_sample_interval",
+		"dash_trail_fade_duration",
 		"energy_maximum",
 		"energy_recovery_per_second",
 		"dash_energy_cost",
@@ -36,6 +40,15 @@ const REQUIRED_CONFIG_KEYS := {
 		"reverse_controls",
 	],
 	"artwork": ["view_duration"],
+	"feedback": [
+		"camera_shake_strength",
+		"camera_shake_duration",
+		"flash_opacity",
+		"flash_fade_per_second",
+		"damage_tint_opacity",
+		"damage_tint_fade_per_second",
+		"impact_particle_count",
+	],
 	"shop": [
 		"starting_coins",
 		"water_price",
@@ -102,6 +115,7 @@ var sanity_impaired_speed_multiplier: float
 var sanity_reverse_controls: bool
 
 var player: CharacterBody2D
+var player_camera: Camera2D
 var exposures := 0
 var sanity: float
 var game_over := false
@@ -109,6 +123,13 @@ var status_label: Label
 var sanity_label: Label
 var sanity_bar: ProgressBar
 var flash_overlay: ColorRect
+var damage_tint_overlay: ColorRect
+var sanity_vignette: Control
+var sanity_feedback_label: Label
+var sanity_feedback_tween: Tween
+var camera_shake_timer := 0.0
+var camera_shake_duration := 0.0
+var effects_rng := RandomNumberGenerator.new()
 var camera_exposure_bar: ProgressBar
 var camera_exposure_fill: StyleBoxFlat
 var camera_warning_label: Label
@@ -141,6 +162,7 @@ var crowd_nodes: Array[Node] = []
 var tourist_navigation: AStarGrid2D
 
 func _ready() -> void:
+	effects_rng.randomize()
 	view_size = get_viewport_rect().size
 	if not _load_game_params():
 		return
@@ -246,13 +268,13 @@ func _build_player() -> void:
 	shape.radius = player.FOOT_COLLISION_RADIUS
 	collision.shape = shape
 	player.add_child(collision)
-	var camera := Camera2D.new()
-	camera.enabled = true
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 6.0
-	camera.limit_right = int(WORLD_SIZE.x)
-	camera.limit_bottom = int(WORLD_SIZE.y)
-	player.add_child(camera)
+	player_camera = Camera2D.new()
+	player_camera.enabled = true
+	player_camera.position_smoothing_enabled = true
+	player_camera.position_smoothing_speed = 6.0
+	player_camera.limit_right = int(WORLD_SIZE.x)
+	player_camera.limit_bottom = int(WORLD_SIZE.y)
+	player.add_child(player_camera)
 
 func _find_shops() -> void:
 	water_shop = $Level0/Walls/WaterShop
@@ -373,12 +395,42 @@ func _build_ui() -> void:
 	water_progress_bar.visible = false
 	ui_layer.add_child(water_progress_bar)
 
+	_build_feedback_ui()
+	_build_collectible_popup()
+
+func _build_feedback_ui() -> void:
+	sanity_vignette = SANITY_VIGNETTE_SCRIPT.new()
+	sanity_vignette.name = "SanityVignette"
+	sanity_vignette.configure(view_size)
+	ui_layer.add_child(sanity_vignette)
+
+	damage_tint_overlay = ColorRect.new()
+	damage_tint_overlay.name = "DamageTint"
+	damage_tint_overlay.color = Color(0.45, 0.0, 0.12, 0.0)
+	damage_tint_overlay.size = view_size
+	damage_tint_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(damage_tint_overlay)
+
 	flash_overlay = ColorRect.new()
-	flash_overlay.color = Color(1, 1, 1, 0)
+	flash_overlay.name = "CameraFlash"
+	flash_overlay.color = Color(1.0, 0.98, 0.88, 0.0)
 	flash_overlay.size = view_size
 	flash_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_layer.add_child(flash_overlay)
-	_build_collectible_popup()
+
+	sanity_feedback_label = Label.new()
+	sanity_feedback_label.name = "SanityFeedback"
+	sanity_feedback_label.position = Vector2((view_size.x - 300.0) * 0.5, 205.0)
+	sanity_feedback_label.size = Vector2(300.0, 50.0)
+	sanity_feedback_label.pivot_offset = sanity_feedback_label.size * 0.5
+	sanity_feedback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sanity_feedback_label.add_theme_font_size_override("font_size", 28)
+	sanity_feedback_label.add_theme_color_override("font_color", Color("#ff5a67"))
+	sanity_feedback_label.add_theme_color_override("font_outline_color", Color("#32101a"))
+	sanity_feedback_label.add_theme_constant_override("outline_size", 6)
+	sanity_feedback_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sanity_feedback_label.modulate.a = 0.0
+	ui_layer.add_child(sanity_feedback_label)
 
 func _build_camera_warning_ui() -> void:
 	camera_exposure_bar = ProgressBar.new()
@@ -703,7 +755,7 @@ func _inside_wall(point: Vector2) -> bool:
 	return false
 
 func _process(delta: float) -> void:
-	flash_overlay.color.a = move_toward(flash_overlay.color.a, 0.0, delta * 3.8)
+	_update_feedback_effects(delta)
 	stair_cooldown = maxf(stair_cooldown - delta, 0.0)
 	if not game_over:
 		sanity = minf(sanity + sanity_recovery_per_second * delta, sanity_maximum)
@@ -716,6 +768,31 @@ func _process(delta: float) -> void:
 	_update_shops(delta)
 	_update_artwork_visits(delta)
 	_check_level_transitions()
+
+func _update_feedback_effects(delta: float) -> void:
+	flash_overlay.color.a = move_toward(
+		flash_overlay.color.a,
+		0.0,
+		delta * float(game_params.feedback.flash_fade_per_second)
+	)
+	damage_tint_overlay.color.a = move_toward(
+		damage_tint_overlay.color.a,
+		0.0,
+		delta * float(game_params.feedback.damage_tint_fade_per_second)
+	)
+	_update_camera_shake(delta)
+
+func _update_camera_shake(delta: float) -> void:
+	if player_camera == null:
+		return
+	if camera_shake_timer <= 0.0:
+		var return_speed := float(game_params.feedback.camera_shake_strength) * 8.0
+		player_camera.offset = player_camera.offset.move_toward(Vector2.ZERO, delta * return_speed)
+		return
+	camera_shake_timer = maxf(camera_shake_timer - delta, 0.0)
+	var remaining_ratio := camera_shake_timer / maxf(camera_shake_duration, 0.001)
+	var strength := float(game_params.feedback.camera_shake_strength) * remaining_ratio * remaining_ratio
+	player_camera.offset = Vector2.from_angle(effects_rng.randf_range(0.0, TAU)) * strength
 
 func _update_artwork_visits(delta: float) -> void:
 	for index in attractions.size():
@@ -763,6 +840,8 @@ func _check_level_transitions() -> void:
 func _complete_game() -> void:
 	game_over = true
 	player.set_physics_process(false)
+	camera_shake_timer = 0.0
+	player_camera.offset = Vector2.ZERO
 	camera_exposure_bar.visible = false
 	camera_warning_label.visible = false
 	_show_celebration_page()
@@ -926,10 +1005,66 @@ func _on_photographed() -> void:
 	if game_over or player.invulnerable:
 		return
 	exposures += 1
+	var previous_sanity := sanity
 	sanity = maxf(sanity - sanity_photo_loss, sanity_minimum)
 	player.hit()
-	flash_overlay.color = Color(1, 0.25, 0.2, 0.35)
+	_trigger_photo_feedback(previous_sanity - sanity)
 	_update_sanity_ui()
+
+func _trigger_photo_feedback(sanity_lost: float) -> void:
+	flash_overlay.color.a = float(game_params.feedback.flash_opacity)
+	damage_tint_overlay.color.a = float(game_params.feedback.damage_tint_opacity)
+	camera_shake_duration = float(game_params.feedback.camera_shake_duration)
+	camera_shake_timer = camera_shake_duration
+	sanity_vignette.pulse_damage()
+	_spawn_photo_impact()
+	_show_sanity_loss(sanity_lost)
+
+func _spawn_photo_impact() -> void:
+	var burst := IMPACT_BURST_SCRIPT.new()
+	burst.name = "ImpactBurst"
+	burst.z_as_relative = false
+	burst.z_index = int(round(player.global_position.y)) + 50
+	burst.add_to_group("impact_effects")
+	add_child(burst)
+	burst.global_position = player.global_position
+	burst.setup(
+		effects_rng.randi(),
+		int(game_params.feedback.impact_particle_count)
+	)
+
+func _show_sanity_loss(amount: float) -> void:
+	if sanity_feedback_tween != null and sanity_feedback_tween.is_valid():
+		sanity_feedback_tween.kill()
+	sanity_feedback_label.text = "-%d SANITY" % roundi(amount)
+	sanity_feedback_label.position.y = 205.0
+	sanity_feedback_label.scale = Vector2(1.35, 1.35)
+	sanity_feedback_label.modulate.a = 1.0
+	sanity_bar.pivot_offset = sanity_bar.size * 0.5
+	sanity_bar.scale = Vector2(1.08, 1.08)
+	sanity_bar.modulate = Color(1.0, 0.35, 0.45)
+	sanity_feedback_tween = create_tween()
+	sanity_feedback_tween.set_parallel(true)
+	sanity_feedback_tween.tween_property(
+		sanity_feedback_label,
+		"position:y",
+		170.0,
+		0.7
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	sanity_feedback_tween.tween_property(
+		sanity_feedback_label,
+		"scale",
+		Vector2.ONE,
+		0.35
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	sanity_feedback_tween.tween_property(
+		sanity_feedback_label,
+		"modulate:a",
+		0.0,
+		0.55
+	).set_delay(0.15)
+	sanity_feedback_tween.tween_property(sanity_bar, "scale", Vector2.ONE, 0.35)
+	sanity_feedback_tween.tween_property(sanity_bar, "modulate", Color.WHITE, 0.45)
 
 func _show_celebration_page() -> void:
 	var page := ColorRect.new()
@@ -985,6 +1120,8 @@ func _update_sanity_ui() -> void:
 	sanity_bar.value = maxf(sanity, 0.0)
 	sanity_label.text = "SANITY  %d" % roundi(sanity)
 	sanity_label.add_theme_color_override("font_color", Color("#ff6b6b") if impaired else Color.WHITE)
+	if sanity_vignette != null:
+		sanity_vignette.set_sanity(sanity, sanity_maximum, sanity_impaired_threshold)
 
 func _update_art_text() -> void:
 	art_label.text = "ART %d / %d" % [_visited_count(), attractions.size()]
