@@ -8,8 +8,8 @@ enum CameraState { TRAVEL, AIM, FLASH, COOLDOWN }
 const BODY_FOOT_OFFSET := 16.0
 # Camera cones use cool slate and plum so they never blend into the player's
 # mustard coat, and shift to wine red as a camera locks on.
-const CAMERA_CONE_IDLE_COLOR := Color(0.33, 0.45, 0.6, 0.2)
-const CAMERA_CONE_VIDEO_COLOR := Color(0.55, 0.3, 0.58, 0.24)
+const CAMERA_CONE_IDLE_COLOR := Color(0.22, 0.42, 0.7, 0.24)
+const CAMERA_CONE_VIDEO_COLOR := Color(0.6, 0.24, 0.62, 0.26)
 const CAMERA_CONE_LOCKED_COLOR := Color(0.62, 0.08, 0.2, 0.5)
 const CAMERA_CONE_FLASH_COLOR := Color(0.7, 0.06, 0.18, 0.58)
 const BODY_COLORS := {
@@ -64,13 +64,53 @@ var travel_path_index := 0
 var follower_recovery_path := PackedVector2Array()
 var follower_recovery_index := 0
 var follower_stuck_timer := 0.0
+# Visual layers: the cone and ground shadow draw beneath the character sprite;
+# the tourist's own _draw (REC dot, aim timer) draws on top of it.
+var under_layer: Node2D
+var character_sprite: Sprite2D
+var current_pose := "front"
+var walk_distance := 0.0
+
+# On-screen height of each archetype's pose art (world pixels). Props that
+# stick out above the head (flag pole, selfie stick) make some sheets taller.
+const SPRITE_HEIGHTS := {
+	"regular": 80.0,
+	"kid": 62.0,
+	"influencer": 84.0,
+	"guide": 100.0,
+	"elderly": 76.0,
+}
+const SPRITE_FOOT_PADDING := 6.0
+# Walk cycles per facing; frames advance with distance walked (see
+# WALK_STRIDES) so feet never slide. Missing frames fall back to the
+# standing pose for that facing.
+const WALK_CYCLES := {
+	"front": ["walk", "front", "walk", "front"],
+	"side": ["side_a", "side_b", "side_c", "side_d"],
+	"back": ["back_a", "back", "back_b", "back"],
+}
+# World pixels walked per animation frame.
+const WALK_STRIDES := {"kid": 15.0, "elderly": 9.0}
+const DEFAULT_WALK_STRIDE := 11.0
+const POSE_NAMES := {
+	"regular": ["front", "back", "side", "walk", "aim_front", "aim_side"],
+	"kid": ["front", "back", "side", "walk", "sprint", "bump"],
+	"influencer": ["front", "back", "side", "walk", "film_front", "film_side"],
+	"guide": ["front", "back", "side", "walk", "flag", "point"],
+	"elderly": ["front", "back", "side", "walk", "shuffle", "look"],
+}
+static var pose_texture_cache := {}
 
 func _ready() -> void:
 	z_as_relative = false
 	_update_depth_z_index()
+	_build_visuals()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_depth_z_index()
+	_update_pose(delta)
+	if under_layer != null:
+		under_layer.queue_redraw()
 
 func _update_depth_z_index() -> void:
 	# Tourist bodies are centered on their node, so their lower edge is used as
@@ -132,6 +172,116 @@ func _physics_process(delta: float) -> void:
 		_update_line_barrier()
 	_record_path_point()
 	queue_redraw()
+
+## Archetype key used for sprite art (tour guides are elderly-type tourists).
+func _art_type() -> String:
+	if is_tour_guide:
+		return "guide"
+	return tourist_type if POSE_NAMES.has(tourist_type) else "regular"
+
+static func _pose_texture(art_type: String, pose: String) -> Texture2D:
+	var key := "%s_%s" % [art_type, pose]
+	if not pose_texture_cache.has(key):
+		var path := "res://assets/tourists/%s.png" % key
+		pose_texture_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return pose_texture_cache[key]
+
+func _build_visuals() -> void:
+	under_layer = Node2D.new()
+	under_layer.name = "UnderLayer"
+	under_layer.show_behind_parent = true
+	under_layer.draw.connect(_draw_under_layer)
+	add_child(under_layer)
+	character_sprite = Sprite2D.new()
+	character_sprite.name = "CharacterSprite"
+	character_sprite.show_behind_parent = true
+	character_sprite.centered = false
+	character_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(character_sprite)
+	_set_pose("front")
+
+func _update_pose(delta: float) -> void:
+	if character_sprite == null:
+		return
+	var art := _art_type()
+	var moving := velocity.length_squared() > 16.0
+	var pose := ""
+	var face_left := false
+	var aim_direction := Vector2.from_angle(aim_angle)
+	var camera_up := state == CameraState.AIM or state == CameraState.FLASH
+	if art == "kid":
+		if kid_dash_timer > 0.0:
+			pose = "sprint"
+			face_left = kid_dash_direction.x < 0.0
+		elif collision_cooldown > float(type_params.get("knockback_cooldown", 1.0)) - 0.45:
+			pose = "bump"
+	elif art == "regular" and camera_up:
+		pose = _directional_pose(aim_direction, "aim_side", "back", "aim_front")
+		face_left = aim_direction.x < 0.0 and pose == "aim_side"
+	elif art == "influencer" and not moving:
+		pose = _directional_pose(aim_direction, "film_side", "back", "film_front")
+		face_left = aim_direction.x < 0.0 and pose == "film_side"
+	if pose == "":
+		if moving:
+			pose = _directional_pose(velocity, "side", "back", "front")
+			face_left = velocity.x < 0.0 and pose == "side"
+		elif art == "elderly" and destination_index >= 0 and global_position.distance_to(destination) < 140.0:
+			pose = "look"
+		elif art == "guide" and destination_index >= 0 and global_position.distance_to(destination) < 140.0:
+			pose = "point"
+			face_left = destination.x < global_position.x
+		else:
+			pose = "front"
+	# Step through the facing's walk cycle by distance travelled, with a small
+	# bob on each footfall. Guides now and then raise the flag mid-stride.
+	var bob := 0.0
+	if moving and WALK_CYCLES.has(pose):
+		walk_distance += velocity.length() * delta
+		var stride: float = WALK_STRIDES.get(art, DEFAULT_WALK_STRIDE)
+		var step := int(walk_distance / stride)
+		var cycle: Array = WALK_CYCLES[pose]
+		var frame_pose: String = cycle[step % cycle.size()]
+		if art == "guide" and pose == "front" and step % 16 == 15:
+			frame_pose = "flag"
+		if _pose_texture(art, frame_pose) != null:
+			pose = frame_pose
+		bob = -1.5 * absf(sin(walk_distance / stride * PI))
+	else:
+		walk_distance = 0.0
+	_set_pose(pose, face_left, bob)
+
+func _directional_pose(direction: Vector2, side: String, up: String, down: String) -> String:
+	if absf(direction.x) > absf(direction.y) * 1.2:
+		return side
+	return up if direction.y < 0.0 else down
+
+func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
+	var art := _art_type()
+	var texture := _pose_texture(art, pose)
+	if texture == null:
+		character_sprite.visible = false
+		return
+	current_pose = pose
+	character_sprite.visible = true
+	var size := texture.get_size()
+	var height: float = SPRITE_HEIGHTS.get(art, 80.0)
+	# Every pose shares the front pose's pixel scale so frames never pop in size.
+	var reference := _pose_texture(art, "front")
+	var reference_height: float = reference.get_height() if reference != null else size.y
+	var scale_factor := height / maxf(reference_height - SPRITE_FOOT_PADDING * 2.0, 1.0)
+	character_sprite.texture = texture
+	character_sprite.flip_h = face_left
+	character_sprite.scale = Vector2.ONE * scale_factor
+	character_sprite.offset = Vector2(-size.x * 0.5, -(size.y - SPRITE_FOOT_PADDING))
+	# The node origin is the body centre; the sprite stands on the foot point.
+	character_sprite.position = Vector2(0.0, BODY_FOOT_OFFSET + bob)
+
+## Top of the character's head relative to the node origin.
+func _head_top() -> float:
+	return BODY_FOOT_OFFSET - float(SPRITE_HEIGHTS.get(_art_type(), 80.0))
+
+func _uses_sprite() -> bool:
+	return character_sprite != null and character_sprite.visible
 
 func _update_camera_state(delta: float) -> void:
 	match state:
@@ -600,7 +750,7 @@ func _camera_ray_endpoint(ray_angle: float) -> Vector2:
 				nearest_distance = minf(nearest_distance, ray_start.distance_to(intersection))
 	return Vector2.from_angle(ray_angle) * nearest_distance
 
-func _draw_camera_cone() -> void:
+func _draw_camera_cone(canvas: CanvasItem) -> void:
 	var takes_video := bool(type_params.get("takes_video", false))
 	var is_video := takes_video and state == CameraState.AIM
 	var idle_color := (
@@ -624,15 +774,27 @@ func _draw_camera_cone() -> void:
 		var first := arc_points[index]
 		var second := arc_points[index + 1]
 		if absf((first - cone_origin).cross(second - cone_origin)) > 0.01:
-			draw_colored_polygon(PackedVector2Array([cone_origin, first, second]), color)
+			canvas.draw_colored_polygon(PackedVector2Array([cone_origin, first, second]), color)
 	var outline := PackedVector2Array([cone_origin])
 	outline.append_array(arc_points)
 	outline.append(cone_origin)
-	draw_polyline(outline, color.lightened(0.35), 2.0)
+	canvas.draw_polyline(outline, color.lightened(0.35), 2.0)
+
+## Drawn beneath the character sprite: camera cone and ground shadow.
+func _draw_under_layer() -> void:
+	if state == CameraState.AIM or state == CameraState.FLASH:
+		_draw_camera_cone(under_layer)
+	if _uses_sprite():
+		under_layer.draw_set_transform(Vector2(0.0, BODY_FOOT_OFFSET), 0.0, Vector2(1.0, 0.38))
+		var shadow_radius := 12.0 if _art_type() == "kid" else 16.0
+		under_layer.draw_circle(Vector2.ZERO, shadow_radius, Color(0.36, 0.30, 0.22, 0.2))
+		under_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw() -> void:
-	if state == CameraState.AIM or state == CameraState.FLASH:
-		_draw_camera_cone()
+	if _uses_sprite():
+		_draw_status_marks()
+		return
+	# Fallback shapes when sprite art is unavailable.
 	draw_circle(Vector2.ZERO, 16.0, body_color)
 	draw_circle(Vector2(0, -15), 9.0, Color("#f2c6a0"))
 	var camera_direction := Vector2.from_angle(
@@ -680,4 +842,27 @@ func _draw() -> void:
 			24,
 			Color.WHITE,
 			3.0
+		)
+
+## Gameplay cues drawn above the character sprite.
+func _draw_status_marks() -> void:
+	var head := _head_top()
+	if bool(type_params.get("takes_video", false)) and state == CameraState.AIM:
+		# Blinking REC tag above the head.
+		var blink := int(Time.get_ticks_msec() / 500) % 2 == 0
+		var tag_position := Vector2(-15, head - 12)
+		draw_circle(tag_position, 4.5, Color("#e0103a") if blink else Color("#e0103a", 0.35))
+		draw_string(ThemeDB.fallback_font, tag_position + Vector2(7, 4), "REC", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#b0153a"))
+	if state == CameraState.AIM and not bool(type_params.get("takes_video", false)):
+		# Shutter countdown ring above the head.
+		var ring_center := Vector2(0, head - 12)
+		draw_circle(ring_center, 9.0, Color(0.13, 0.15, 0.2, 0.55))
+		draw_arc(
+			ring_center,
+			7.0,
+			-PI / 2.0,
+			-PI / 2.0 + TAU * clampf(timer / _param("aim_duration"), 0.0, 1.0),
+			24,
+			Color.WHITE,
+			2.5
 		)

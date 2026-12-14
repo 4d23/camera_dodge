@@ -8,12 +8,22 @@ const POSE_TEXTURES := {
 	"hide": preload("res://assets/player/player_hide.png"),
 	"dash": preload("res://assets/player/player_dash.png"),
 }
+# Walk cycles per facing. Frames advance with distance walked, so the feet
+# keep pace with the floor at any speed. Missing frames fall back to the
+# single standing pose for that facing.
+const WALK_CYCLES := {
+	"front": ["walk", "front", "walk", "front"],
+	"side": ["side_a", "side_b", "side_c", "side_d"],
+	"back": ["back_a", "back", "back_b", "back"],
+}
+# World pixels walked per animation frame.
+const WALK_STRIDE := 20.0
+static var pose_texture_cache := {}
 const FOOT_COLLISION_RADIUS := 17.0
 # On-screen height of the character in world pixels.
 const SPRITE_HEIGHT := 80.0
 # Transparent margin below the feet in the sliced pose images.
 const SPRITE_FOOT_PADDING := 6.0
-const WALK_FRAME_DURATION := 0.18
 # Camera exposure above which the character raises the brochure to hide.
 const HIDE_EXPOSURE_THRESHOLD := 0.35
 
@@ -50,7 +60,7 @@ var camera_threat := 0.0
 var current_pose := "front"
 # Visual facing only; starts toward the viewer. Dash still uses last_move_direction.
 var facing_direction := Vector2.DOWN
-var walk_timer := 0.0
+var walk_distance := 0.0
 
 func _ready() -> void:
 	z_as_relative = false
@@ -144,24 +154,37 @@ func _update_pose(delta: float) -> void:
 			pose = "back"
 		else:
 			pose = "front"
-	# Walking: alternate stride frames facing the camera, and add a small
-	# step bob for every walking direction.
+	# Walking: step through the facing's walk cycle by distance travelled,
+	# with a small bob on each footfall.
 	var bob := 0.0
-	if moving and dash_timer <= 0.0:
-		walk_timer += delta
-		var step := int(walk_timer / WALK_FRAME_DURATION) % 2
-		if pose == "front" and step == 1:
-			pose = "walk"
-		bob = -2.0 * absf(sin(walk_timer / WALK_FRAME_DURATION * PI))
+	if moving and dash_timer <= 0.0 and WALK_CYCLES.has(pose):
+		walk_distance += velocity.length() * delta
+		var cycle: Array = WALK_CYCLES[pose]
+		var frame := int(walk_distance / WALK_STRIDE) % cycle.size()
+		if _pose_texture(cycle[frame]) != null:
+			pose = cycle[frame]
+		bob = -2.0 * absf(sin(walk_distance / WALK_STRIDE * PI))
 	else:
-		walk_timer = 0.0
+		walk_distance = 0.0
 	_set_pose(pose, face_left, bob)
 
+static func _pose_texture(pose: String) -> Texture2D:
+	if POSE_TEXTURES.has(pose):
+		return POSE_TEXTURES[pose]
+	if not pose_texture_cache.has(pose):
+		var path := "res://assets/player/player_%s.png" % pose
+		pose_texture_cache[pose] = load(path) if ResourceLoader.exists(path) else null
+	return pose_texture_cache[pose]
+
 func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
+	var texture := _pose_texture(pose)
+	if texture == null:
+		return
 	current_pose = pose
-	var texture: Texture2D = POSE_TEXTURES[pose]
 	var size := texture.get_size()
-	var scale_factor := SPRITE_HEIGHT / maxf(size.y - SPRITE_FOOT_PADDING * 2.0, 1.0)
+	# Every pose shares the front pose's pixel scale so frames never pop in size.
+	var reference_height: float = POSE_TEXTURES.front.get_height()
+	var scale_factor := SPRITE_HEIGHT / maxf(reference_height - SPRITE_FOOT_PADDING * 2.0, 1.0)
 	character_sprite.texture = texture
 	character_sprite.flip_h = face_left
 	character_sprite.scale = Vector2.ONE * scale_factor

@@ -30,6 +30,7 @@ func _run() -> void:
 	await _test_sanity_system()
 	await _test_level_geometry_and_floor_switch()
 	await _test_player_poses()
+	await _test_tourist_poses()
 	if failures == 0:
 		print("PASS: %d assertions" % assertions)
 		quit(0)
@@ -562,10 +563,16 @@ func _test_player_poses() -> void:
 	_expect(player.current_pose == "front", "idle player faces the viewer")
 	player.velocity = Vector2(-150, 0)
 	player._update_pose(0.016)
-	_expect(player.current_pose == "side" and player.character_sprite.flip_h, "walking left shows the mirrored side pose")
+	_expect(player.current_pose.begins_with("side") and player.character_sprite.flip_h, "walking left shows the mirrored side pose")
 	player.velocity = Vector2(0, -150)
 	player._update_pose(0.016)
-	_expect(player.current_pose == "back", "walking up shows the back pose")
+	_expect(player.current_pose.begins_with("back"), "walking up shows the back pose")
+	var side_frames := {}
+	player.velocity = Vector2(200, 0)
+	for step in 40:
+		player._update_pose(0.02)
+		side_frames[player.current_pose] = true
+	_expect(side_frames.size() >= 3, "walking sideways cycles through leg frames (%s)" % ", ".join(side_frames.keys()))
 	player.velocity = Vector2.ZERO
 	player.set_camera_threat(0.8)
 	player._update_pose(0.016)
@@ -577,6 +584,46 @@ func _test_player_poses() -> void:
 	_expect(player.current_pose == "dash" and player.character_sprite.flip_h, "dashing left shows the mirrored dash pose")
 	var sprite_bottom: float = player.character_sprite.position.y + (player.character_sprite.offset.y + player.character_sprite.texture.get_height() - player.SPRITE_FOOT_PADDING) * player.character_sprite.scale.y
 	_expect(absf(sprite_bottom) < 1.0, "sprite feet sit on the collision origin")
+	player.queue_free()
+	await process_frame
+
+func _test_tourist_poses() -> void:
+	print("Tourist poses")
+	var player := _make_player()
+	player.global_position = Vector2(2000, 2000)
+	var agents: Array = []
+	var regular := _add_tourist(_spawn_config(player, "regular", game_params.tourist_types.regular, agents, 41), Vector2(300, 300))
+	regular.set_process(false)
+	_expect(regular.character_sprite != null and regular.character_sprite.visible, "tourists render with sprite art")
+	regular.state = CameraTourist.CameraState.AIM
+	regular.aim_angle = PI
+	regular._update_pose(0.016)
+	_expect(regular.current_pose == "aim_side" and regular.character_sprite.flip_h, "a photographer aiming left shows the mirrored aiming pose")
+	regular.aim_angle = PI * 0.5
+	regular._update_pose(0.016)
+	_expect(regular.current_pose == "aim_front", "a photographer aiming down faces the viewer with the camera raised")
+	var kid := _add_tourist(_spawn_config(player, "kid", game_params.tourist_types.kid, agents, 42), Vector2(500, 300))
+	kid.set_process(false)
+	kid.kid_dash_timer = 0.2
+	kid.kid_dash_direction = Vector2.RIGHT
+	kid._update_pose(0.016)
+	_expect(kid.current_pose == "sprint" and not kid.character_sprite.flip_h, "a dashing kid shows the sprint pose")
+	var influencer := _add_tourist(_spawn_config(player, "influencer", game_params.tourist_types.influencer, agents, 43), Vector2(700, 300))
+	influencer.set_process(false)
+	influencer.aim_angle = 0.0
+	influencer._update_pose(0.016)
+	_expect(influencer.current_pose == "film_side", "an influencer filming sideways shows the filming pose")
+	var guide_config := _spawn_config(player, "elderly", game_params.tourist_types.elderly, agents, 44)
+	guide_config.is_tour_guide = true
+	var guide := _add_tourist(guide_config, Vector2(300, 600))
+	guide.set_process(false)
+	_expect(guide._art_type() == "guide" and guide.character_sprite.texture != null, "the tour guide uses guide art")
+	for tourist in [regular, kid, influencer, guide]:
+		var sprite: Sprite2D = tourist.character_sprite
+		var bottom: float = sprite.position.y + (sprite.offset.y + sprite.texture.get_height() - tourist.SPRITE_FOOT_PADDING) * sprite.scale.y
+		if absf(bottom - tourist.BODY_FOOT_OFFSET) > 2.0:
+			_expect(false, "%s sprite feet sit on its foot point" % tourist.tourist_type)
+		tourist.queue_free()
 	player.queue_free()
 	await process_frame
 
