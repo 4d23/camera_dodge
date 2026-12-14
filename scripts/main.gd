@@ -94,6 +94,9 @@ const REQUIRED_CONFIG_KEYS := {
 
 var view_size: Vector2
 var start_position := Vector2.ZERO
+# Centre of the no-spawn safe zone for the current crowd. This is the entrance
+# on the first spawn and the player's arrival point after taking the stairs.
+var crowd_safe_position := Vector2.ZERO
 var exit_position := Vector2.ZERO
 var stairs_position := Vector2.ZERO
 var attractions: Array[Dictionary] = []
@@ -272,14 +275,21 @@ func _build_player() -> void:
 	player_camera.enabled = true
 	player_camera.position_smoothing_enabled = true
 	player_camera.position_smoothing_speed = 6.0
+	player_camera.limit_left = 0
+	player_camera.limit_top = 0
 	player_camera.limit_right = int(WORLD_SIZE.x)
 	player_camera.limit_bottom = int(WORLD_SIZE.y)
 	player.add_child(player_camera)
 
 func _find_shops() -> void:
-	water_shop = $Level0/Walls/WaterShop
-	ice_cream_shop = $Level0/Walls/IceCreamShop
+	_find_current_level_shops()
 	coins = int(game_params.shop.starting_coins)
+
+func _find_current_level_shops() -> void:
+	# Each floor may have its own shops (or none) under its Walls node.
+	var level := _current_level()
+	water_shop = level.get_node_or_null("Walls/WaterShop") as Node2D
+	ice_cream_shop = level.get_node_or_null("Walls/IceCreamShop") as Node2D
 
 func _build_ui() -> void:
 	ui_layer = CanvasLayer.new()
@@ -518,6 +528,7 @@ func _show_collectible(texture: Texture2D, item_name: String) -> void:
 	collectible_tween.tween_callback(func(): collectible_popup.visible = false)
 
 func _spawn_crowd() -> void:
+	crowd_safe_position = player.global_position if player != null else start_position
 	crowd_count = _crowd_count_for_current_floor()
 	tourist_navigation = _build_tourist_navigation()
 	var rng := RandomNumberGenerator.new()
@@ -684,7 +695,7 @@ func _elderly_line_fits(
 		if _inside_wall(point):
 			return false
 		var is_in_protected_area := (
-			point.distance_to(start_position) < start_exclusion_radius
+			point.distance_to(crowd_safe_position) < start_exclusion_radius
 			or point.distance_to(exit_position) < exit_exclusion_radius
 		)
 		if is_in_protected_area:
@@ -713,19 +724,19 @@ func _pick_tourist_type(rng: RandomNumberGenerator, allow_elderly := true) -> St
 	return "regular"
 
 func _sample_crowd_position(rng: RandomNumberGenerator, existing_positions: Array[Vector2]) -> Vector2:
-	var candidate := Vector2(start_position.x + start_exclusion_radius, start_position.y)
+	var candidate := Vector2(crowd_safe_position.x + start_exclusion_radius, crowd_safe_position.y)
 	var valid_fallback := candidate
 	for attempt in 100:
 		# Higher bias values shift more of the crowd toward an attraction.
 		var progress := 1.0 - pow(rng.randf(), artwork_density_bias)
 		var floor_attractions := attractions.filter(func(item): return item.floor == current_floor)
 		var attraction: Dictionary = floor_attractions[rng.randi_range(0, floor_attractions.size() - 1)]
-		candidate = start_position.lerp(attraction.position, progress)
+		candidate = crowd_safe_position.lerp(attraction.position, progress)
 		candidate += Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(80.0, 330.0)
 		candidate.x = clampf(candidate.x, 110.0, WORLD_SIZE.x - 110.0)
 		candidate.y = clampf(candidate.y, 140.0, WORLD_SIZE.y - 140.0)
 		# Entrance and destination are hard no-spawn zones.
-		if candidate.distance_to(start_position) < start_exclusion_radius:
+		if candidate.distance_to(crowd_safe_position) < start_exclusion_radius:
 			continue
 		if candidate.distance_to(exit_position) < exit_exclusion_radius or _inside_wall(candidate):
 			continue
@@ -899,9 +910,9 @@ func _update_energy_ui() -> void:
 
 func _update_shops(delta: float) -> void:
 	var shop_kind := ""
-	if current_floor == 0 and water_shop.player_is_next_to(player.global_position):
+	if water_shop != null and water_shop.player_is_next_to(player.global_position):
 		shop_kind = "water"
-	elif current_floor == 0 and ice_cream_shop.player_is_next_to(player.global_position):
+	elif ice_cream_shop != null and ice_cream_shop.player_is_next_to(player.global_position):
 		shop_kind = "ice_cream"
 	shop_prompt.visible = shop_kind != ""
 	water_progress_bar.visible = shop_kind != ""
@@ -976,6 +987,7 @@ func _switch_floor() -> void:
 	current_floor = 1 - current_floor
 	_current_level().set_active(true)
 	stairs_position = _current_level().get_node("Markers/Stairs").global_position
+	_find_current_level_shops()
 	stair_cooldown = STAIR_COOLDOWN_DURATION
 	player.position += FLOOR_CHANGE_OFFSET
 	floor_label.text = "LEVEL %d" % current_floor

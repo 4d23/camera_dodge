@@ -28,6 +28,7 @@ func _run() -> void:
 	await _test_controls()
 	await _test_artwork_and_entry_exit()
 	await _test_sanity_system()
+	await _test_level_geometry_and_floor_switch()
 	if failures == 0:
 		print("PASS: %d assertions" % assertions)
 		quit(0)
@@ -502,6 +503,54 @@ func _test_sanity_system() -> void:
 	var damaged_sanity: float = game.sanity
 	game._process(1.0)
 	_expect(game.sanity > damaged_sanity, "sanity recovers over time")
+	game.queue_free()
+	await process_frame
+
+func _test_level_geometry_and_floor_switch() -> void:
+	print("Level geometry and floor switching")
+	var game := MAIN_SCENE.instantiate()
+	get_root().add_child(game)
+	await process_frame
+	for tourist in game.crowd_nodes:
+		tourist.set_physics_process(false)
+	for floor_index in 2:
+		var walls: Node = game.get_node("Level%d/Walls" % floor_index)
+		var has_nested_structure := false
+		for wall in walls.get_children():
+			for child in wall.get_children():
+				if child is StaticBody2D:
+					has_nested_structure = true
+		_expect(not has_nested_structure, "level %d has no structures nested inside other structures" % floor_index)
+		var all_bodies := game.get_node("Level%d" % floor_index).find_children("*", "StaticBody2D", true, false)
+		var stray_bodies := all_bodies.filter(func(body): return body.get_parent() != walls)
+		_expect(stray_bodies.is_empty(), "level %d keeps every solid structure under Walls" % floor_index)
+		for rect: Rect2 in game.get_node("Level%d" % floor_index).wall_rects():
+			if not Rect2(Vector2.ZERO, game.WORLD_SIZE).intersects(rect):
+				_expect(false, "level %d structure at %s lies inside the world" % [floor_index, rect.position])
+	_expect(game.player_camera.limit_left == 0 and game.player_camera.limit_top == 0, "camera is clamped at the left and top world edges")
+	var safe_radius: float = game.start_exclusion_radius
+	# Crowd placement is random, so travel the stairs several times.
+	var closest := INF
+	for trip in 30:
+		game.player.global_position = game.stairs_position
+		game._switch_floor()
+		await process_frame
+		for tourist in game.crowd_nodes:
+			tourist.set_physics_process(false)
+		var arrival: Vector2 = game.player.global_position
+		for tourist in game.crowd_nodes:
+			closest = minf(closest, tourist.global_position.distance_to(arrival))
+	_expect(closest >= safe_radius - 1.0, "after the stairs no tourist spawns inside the arrival safe zone (closest %.0f)" % closest)
+	if game.current_floor != 1:
+		game.player.global_position = game.stairs_position
+		game._switch_floor()
+		await process_frame
+	_expect(game.water_shop != null, "the level 1 water shop is usable")
+	if game.water_shop != null:
+		var coins_before: int = game.coins
+		game.player.global_position = game.water_shop.world_rect().get_center() + Vector2(0, game.water_shop.world_rect().size.y * 0.5 + 10.0)
+		game._update_shops(float(game.game_params.shop.water_purchase_duration) + 0.05)
+		_expect(game.coins == coins_before - int(game.game_params.shop.water_price), "buying water on level 1 spends a coin")
 	game.queue_free()
 	await process_frame
 

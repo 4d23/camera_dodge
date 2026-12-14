@@ -164,18 +164,10 @@ script = ExtResource("2")
 wall_size = Vector2(82, 82)
 structure_type = "column"
 
-[node name="GalleryColumn02" type="StaticBody2D" parent="Walls/GalleryColumn02" unique_id=1125062553]
-z_index = 2201
-z_as_relative = false
-position = Vector2(2020, 1080)
-script = ExtResource("2")
-wall_size = Vector2(82, 82)
-structure_type = "column"
-
-[node name="GalleryColumn03" type="StaticBody2D" parent="Walls/GalleryColumn02" unique_id=756348555]
+[node name="GalleryColumn03" type="StaticBody2D" parent="Walls" unique_id=756348555]
 z_index = 1373
 z_as_relative = false
-position = Vector2(-514, 252)
+position = Vector2(1506, 1332)
 script = ExtResource("2")
 wall_size = Vector2(82, 82)
 structure_type = "column"

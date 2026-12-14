@@ -147,6 +147,10 @@ script = ExtResource("2")
 wall_size = Vector2(82, 82)
 structure_type = "column"
 
+[node name="WaterShop" type="StaticBody2D" parent="Walls" unique_id=808291242]
+position = Vector2(1306, 1162)
+script = ExtResource("10_5ot28")
+
 [node name="Artworks" type="Node2D" parent="." unique_id=1877756427]
 
 [node name="MonaLisa" type="Node2D" parent="Artworks" unique_id=70954221]
@@ -237,16 +241,8 @@ texture = ExtResource("10_carpet")
 polygon = PackedVector2Array(-78.00835, -46.003994, -77.99165, 45.996006, -121.99165, 46.003994, -122.00835, -45.996006)
 uv = PackedVector2Array(960, 512, 960, 925, 97, 925, 97, 512)
 
-[node name="WaterShop" type="StaticBody2D" parent="Artworks/RaftOfTheMedusa" unique_id=2008484854]
-position = Vector2(470, 655)
-script = ExtResource("10_5ot28")
-
 [node name="Markers" type="Node2D" parent="." unique_id=733179891]
 
 [node name="Stairs" type="Node2D" parent="Markers" unique_id=1586228508]
 position = Vector2(866, 1468)
 script = ExtResource("9")
-
-[node name="WaterShop" type="StaticBody2D" parent="." unique_id=808291242]
-position = Vector2(1306, 1162)
-script = ExtResource("10_5ot28")
