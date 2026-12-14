@@ -1,8 +1,15 @@
 class_name MuseumMinimap
 extends Control
 
+const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
 const WORLD_SIZE := Vector2(2400, 1800)
-const REGISTRATION_COLOR := Color("#ff8c61")
+const CARD_BG := Color(0.965, 0.949, 0.914, 0.92)
+const CARD_BORDER := Color("#BEB5A5")
+const PLAN_BG := Color(0.945, 0.925, 0.882, 0.96)
+const WALL_INK := Color("#333840")
+const REGISTRATION_COLOR := Color("#8E6842")
+const SHOP_WATER_COLOR := Color("#5B8089")
+const SHOP_CREAM_COLOR := Color("#C97C84")
 
 var player: CharacterBody2D
 var level: MuseumLevel
@@ -24,20 +31,33 @@ func _draw() -> void:
 	if player == null or level == null:
 		return
 
-	var available_rect := Rect2(Vector2.ZERO, size)
+	# Archival ivory card backdrop with subtle drop shadow.
+	var card_rect := Rect2(Vector2.ZERO, size)
+	draw_rect(Rect2(card_rect.position + Vector2(2, 3), card_rect.size), Color(0.18, 0.16, 0.13, 0.10), true)
+	draw_rect(card_rect, CARD_BG, true)
+	draw_rect(card_rect, CARD_BORDER, false, 1.2)
+
+	var font: Font = SERIF_FONT if SERIF_FONT != null else ThemeDB.fallback_font
+	draw_string(
+		font,
+		Vector2(10.0, 15.0),
+		"FLOOR PLAN · L%d" % floor_number,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		9,
+		Color("#6B6356")
+	)
+
+	var available_rect := Rect2(Vector2(10.0, 21.0), size - Vector2(20.0, 29.0))
 	var scale_factor := minf(
 		available_rect.size.x / WORLD_SIZE.x,
 		available_rect.size.y / WORLD_SIZE.y
 	)
 	var map_size := WORLD_SIZE * scale_factor
 	var map_rect := Rect2(available_rect.position + (available_rect.size - map_size) * 0.5, map_size)
-	draw_rect(map_rect, Color(0.08, 0.10, 0.12, 0.58), true)
+	draw_rect(map_rect, PLAN_BG, true)
 
-	for wall: Rect2 in level.wall_rects():
-		var map_wall := Rect2(map_rect.position + wall.position * scale_factor, wall.size * scale_factor)
-		draw_rect(map_wall, Color(0.88, 0.82, 0.71, 0.9), true)
-
-	# Show the portion of the floor currently visible through the game camera.
+	# Current camera viewport indicator in muted slate hairline.
 	var viewport_size := get_viewport_rect().size
 	var half_view := viewport_size * 0.5
 	var camera_center := Vector2(
@@ -49,25 +69,48 @@ func _draw() -> void:
 		map_rect.position + visible_world_rect.position * scale_factor,
 		visible_world_rect.size * scale_factor
 	)
-	draw_rect(visible_map_rect, Color(0.21, 0.84, 1.0, 0.12), true)
-	draw_rect(visible_map_rect, Color("#36d7ff"), false, 2.0)
+	draw_rect(visible_map_rect, Color(0.36, 0.49, 0.57, 0.10), true)
+	draw_rect(visible_map_rect, Color(0.36, 0.49, 0.57, 0.55), false, 1.1)
+
+	# Architectural hairline walls, columns, desks, and refreshment carts.
+	for wall in level.get_node("Walls").get_children():
+		var wrect: Rect2 = wall.world_rect()
+		var map_wall := Rect2(map_rect.position + wrect.position * scale_factor, wrect.size * scale_factor)
+		var stype := String(wall.get("structure_type"))
+		match stype:
+			"column":
+				draw_circle(map_wall.get_center(), maxf(map_wall.size.x * 0.48, 2.2), WALL_INK)
+			"registration_desk":
+				draw_rect(map_wall, REGISTRATION_COLOR, true)
+			"information_kiosk":
+				draw_rect(map_wall, Color("#5B6770"), true)
+			"water_shop":
+				draw_circle(map_wall.get_center(), 3.0, SHOP_WATER_COLOR)
+			"ice_cream_shop":
+				draw_circle(map_wall.get_center(), 3.0, SHOP_CREAM_COLOR)
+			_:
+				var slim := Rect2(
+					map_wall.position,
+					Vector2(maxf(map_wall.size.x, 1.8), maxf(map_wall.size.y, 1.8))
+				)
+				draw_rect(slim, WALL_INK, true)
 
 	for artwork in level.artwork_nodes():
-		# Match the framed rectangular artwork pattern used on the museum floor.
 		var point := _map_point(artwork.global_position, map_rect, scale_factor)
-		draw_rect(Rect2(point - Vector2(3.5, 4.5), Vector2(7.0, 9.0)), Color("#5b4636"), true)
-		draw_rect(Rect2(point - Vector2(2.0, 3.0), Vector2(4.0, 6.0)), Color("#f4d35e"), true)
-	for wall in level.get_node("Walls").get_children():
-		if wall.structure_type == "registration_desk":
-			var point := _map_point(wall.global_position, map_rect, scale_factor)
-			draw_rect(Rect2(point - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), REGISTRATION_COLOR, true)
+		var outer := Color("#3E6B56") if artwork.visited else Color("#7A3F4B")
+		var inner := Color("#E8DFC8") if artwork.visited else Color("#D6B56F")
+		draw_rect(Rect2(point - Vector2(3.2, 4.0), Vector2(6.4, 8.0)), outer, true)
+		draw_rect(Rect2(point - Vector2(1.8, 2.6), Vector2(3.6, 5.2)), inner, true)
+
 	_draw_location_marker("Markers/Stairs", map_rect, scale_factor)
 	_draw_location_marker("Markers/Entrance", map_rect, scale_factor)
 	_draw_location_marker("Markers/Exit", map_rect, scale_factor)
 
+	# Player position dot (deep burgundy ring + warm mustard center).
 	var player_point := map_rect.position + player.global_position * scale_factor
-	draw_circle(player_point, 3.5, Color("#ffffff"))
-	draw_rect(map_rect, Color(1, 1, 1, 0.22), false, 1.0)
+	draw_circle(player_point, 4.0, Color("#7D2438"))
+	draw_circle(player_point, 2.4, Color("#DFAF49"))
+	draw_rect(map_rect, Color(0.55, 0.50, 0.43, 0.38), false, 1.0)
 
 func _map_point(world_point: Vector2, map_rect: Rect2, scale_factor: float) -> Vector2:
 	return map_rect.position + world_point * scale_factor
@@ -77,5 +120,5 @@ func _draw_location_marker(path: String, map_rect: Rect2, scale_factor: float) -
 	if marker == null:
 		return
 	var point := _map_point(marker.global_position, map_rect, scale_factor)
-	draw_circle(point, 4.0, Color(0.04, 0.05, 0.06, 0.9))
-	draw_circle(point, 2.8, marker.marker_color())
+	draw_circle(point, 3.6, Color("#F6F2E9"))
+	draw_circle(point, 2.6, marker.marker_color())

@@ -3,6 +3,9 @@ extends Node2D
 const TOURIST_SCRIPT := preload("res://scripts/tourist.gd")
 const IMPACT_BURST_SCRIPT := preload("res://scripts/impact_burst.gd")
 const SANITY_VIGNETTE_SCRIPT := preload("res://scripts/sanity_vignette.gd")
+const HAIRLINE_BAR_SCRIPT := preload("res://scripts/hairline_bar.gd")
+const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
+const SERIF_ITALIC_FONT := preload("res://assets/fonts/LibreBaskerville-Italic.ttf")
 const BROCHURE_TEXTURE := preload(
 	"res://assets/scene_reference/museum-trifold-brochure-template-design.png"
 )
@@ -124,7 +127,7 @@ var sanity: float
 var game_over := false
 var status_label: Label
 var sanity_label: Label
-var sanity_bar: ProgressBar
+var sanity_bar: Range
 var flash_overlay: ColorRect
 var damage_tint_overlay: ColorRect
 var sanity_vignette: Control
@@ -133,12 +136,13 @@ var sanity_feedback_tween: Tween
 var camera_shake_timer := 0.0
 var camera_shake_duration := 0.0
 var effects_rng := RandomNumberGenerator.new()
-var camera_exposure_bar: ProgressBar
-var camera_exposure_fill: StyleBoxFlat
+var camera_exposure_bar: Range
 var camera_warning_label: Label
+var camera_warning_card: Panel
 var visited_attractions: Array[bool] = []
 var artwork_view_progress: Array[float] = []
 var ui_layer: CanvasLayer
+var hud_card: Panel
 var art_label: Label
 var floor_label: Label
 var minimap: MuseumMinimap
@@ -147,12 +151,13 @@ var collectible_popup: PanelContainer
 var collectible_texture: TextureRect
 var collectible_name: Label
 var collectible_tween: Tween
-var energy_bar: ProgressBar
+var energy_bar: Range
 var energy_value_label: Label
 var coin_label: Label
 var coin_icon: Label
+var shop_card: Panel
 var shop_prompt: Label
-var water_progress_bar: ProgressBar
+var water_progress_bar: Range
 var water_shop: Node2D
 var ice_cream_shop: Node2D
 var coins := 0
@@ -291,117 +296,162 @@ func _find_current_level_shops() -> void:
 	water_shop = level.get_node_or_null("Walls/WaterShop") as Node2D
 	ice_cream_shop = level.get_node_or_null("Walls/IceCreamShop") as Node2D
 
+func _editorial_card_style(alpha := 0.92) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.965, 0.949, 0.914, alpha)
+	style.border_color = Color("#BEB5A5")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	style.shadow_color = Color(0.18, 0.16, 0.13, 0.10)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 2)
+	return style
+
+func _make_hairline_bar(bar_pos: Vector2, bar_size: Vector2, max_val: float, fill_color: Color) -> Range:
+	var bar: Range = HAIRLINE_BAR_SCRIPT.new()
+	bar.position = bar_pos
+	bar.size = bar_size
+	bar.min_value = 0.0
+	bar.max_value = max_val
+	bar.step = 0.0
+	bar.fill_color = fill_color
+	return bar
+
+func _style_serif_label(label: Label, font_size: int, color: Color, italic := false) -> void:
+	label.add_theme_font_override("font", SERIF_ITALIC_FONT if italic else SERIF_FONT)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+
 func _build_ui() -> void:
 	ui_layer = CanvasLayer.new()
 	ui_layer.layer = 20
 	add_child(ui_layer)
+
+	# Top-left archival museum-catalogue HUD card.
+	hud_card = Panel.new()
+	hud_card.name = "HudCard"
+	hud_card.position = Vector2(18, 16)
+	hud_card.size = Vector2(364, 152)
+	hud_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_card.add_theme_stylebox_override("panel", _editorial_card_style(0.92))
+	ui_layer.add_child(hud_card)
+
 	var title := Label.new()
-	title.text = "CAMERA DODGING • LOUVRE"
-	title.position = Vector2(18, 16)
-	title.add_theme_font_size_override("font_size", 20)
+	title.text = "Camera Dodging · Louvre"
+	title.position = Vector2(34, 26)
+	_style_serif_label(title, 17, Color("#22252D"))
 	ui_layer.add_child(title)
 
-	status_label = Label.new()
-	status_label.text = "Explore, visit art, then find the EXIT"
-	status_label.position = Vector2(230, 52)
-	status_label.add_theme_font_size_override("font_size", 14)
-	ui_layer.add_child(status_label)
+	var divider := ColorRect.new()
+	divider.color = Color("#D8D0C1")
+	divider.position = Vector2(34, 53)
+	divider.size = Vector2(332, 1)
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(divider)
+
 	art_label = Label.new()
-	art_label.position = Vector2(18, 50)
-	art_label.add_theme_font_size_override("font_size", 15)
+	art_label.position = Vector2(34, 60)
+	_style_serif_label(art_label, 13, Color("#2E313A"))
 	ui_layer.add_child(art_label)
 	_update_art_text()
+
 	floor_label = Label.new()
-	floor_label.text = "LEVEL 0"
-	floor_label.position = Vector2(620, 50)
-	floor_label.add_theme_font_size_override("font_size", 15)
+	floor_label.text = "Level 0"
+	floor_label.position = Vector2(246, 60)
+	floor_label.size = Vector2(120, 20)
+	floor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_style_serif_label(floor_label, 13, Color("#60594E"))
 	ui_layer.add_child(floor_label)
 
 	minimap = MuseumMinimap.new()
 	minimap.name = "Minimap"
-	minimap.position = Vector2(view_size.x - 238.0, 20.0)
-	minimap.size = Vector2(220.0, 165.0)
+	minimap.position = Vector2(view_size.x - 254.0, 16.0)
+	minimap.size = Vector2(236.0, 192.0)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	minimap.configure(player, _current_level(), current_floor)
 	minimap.visible = false
 	ui_layer.add_child(minimap)
 
-	energy_bar = ProgressBar.new()
-	energy_bar.position = Vector2(18, 80)
-	energy_bar.size = Vector2(220, 22)
-	energy_bar.min_value = 0.0
-	energy_bar.max_value = player.maximum_energy
-	energy_bar.show_percentage = false
-	var energy_background := StyleBoxFlat.new()
-	energy_background.bg_color = Color(0.07, 0.09, 0.12, 0.9)
-	energy_background.set_corner_radius_all(5)
-	energy_bar.add_theme_stylebox_override("background", energy_background)
-	var energy_fill := StyleBoxFlat.new()
-	energy_fill.bg_color = Color("#47c9a2")
-	energy_fill.set_corner_radius_all(5)
-	energy_bar.add_theme_stylebox_override("fill", energy_fill)
+	var energy_title := Label.new()
+	energy_title.text = "Energy"
+	energy_title.position = Vector2(34, 86)
+	_style_serif_label(energy_title, 12, Color("#4E483F"))
+	ui_layer.add_child(energy_title)
+
+	energy_bar = _make_hairline_bar(Vector2(96, 94), Vector2(180, 5), player.maximum_energy, Color("#5A9486"))
 	ui_layer.add_child(energy_bar)
+
 	energy_value_label = Label.new()
-	energy_value_label.position = Vector2(26, 81)
-	energy_value_label.add_theme_font_size_override("font_size", 13)
+	energy_value_label.position = Vector2(284, 86)
+	energy_value_label.size = Vector2(82, 18)
+	energy_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_style_serif_label(energy_value_label, 11, Color("#686155"))
 	ui_layer.add_child(energy_value_label)
 
-	sanity_bar = ProgressBar.new()
-	sanity_bar.position = Vector2(420, 80)
-	sanity_bar.size = Vector2(220, 22)
-	sanity_bar.min_value = 0.0
-	sanity_bar.max_value = sanity_maximum
-	sanity_bar.show_percentage = false
-	var sanity_background := StyleBoxFlat.new()
-	sanity_background.bg_color = Color(0.07, 0.09, 0.12, 0.9)
-	sanity_background.set_corner_radius_all(5)
-	sanity_bar.add_theme_stylebox_override("background", sanity_background)
-	var sanity_fill := StyleBoxFlat.new()
-	sanity_fill.bg_color = Color("#b68cff")
-	sanity_fill.set_corner_radius_all(5)
-	sanity_bar.add_theme_stylebox_override("fill", sanity_fill)
+	var sanity_title := Label.new()
+	sanity_title.text = "Sanity"
+	sanity_title.position = Vector2(34, 109)
+	_style_serif_label(sanity_title, 12, Color("#4E483F"))
+	ui_layer.add_child(sanity_title)
+
+	sanity_bar = _make_hairline_bar(Vector2(96, 117), Vector2(180, 5), sanity_maximum, Color("#945E7B"))
 	ui_layer.add_child(sanity_bar)
+
 	sanity_label = Label.new()
-	sanity_label.position = Vector2(428, 81)
-	sanity_label.add_theme_font_size_override("font_size", 13)
+	sanity_label.position = Vector2(280, 109)
+	sanity_label.size = Vector2(34, 18)
+	_style_serif_label(sanity_label, 11, Color("#686155"))
+	sanity_label.visible = false
 	ui_layer.add_child(sanity_label)
 
 	coin_icon = Label.new()
 	coin_icon.text = "●"
-	coin_icon.position = Vector2(250, 80)
-	coin_icon.add_theme_font_size_override("font_size", 16)
-	coin_icon.add_theme_color_override("font_color", Color("#f4d35e"))
+	coin_icon.position = Vector2(326, 106)
+	_style_serif_label(coin_icon, 15, Color("#C99E44"))
 	ui_layer.add_child(coin_icon)
+
 	coin_label = Label.new()
-	coin_label.position = Vector2(269, 81)
-	coin_label.add_theme_font_size_override("font_size", 14)
+	coin_label.position = Vector2(342, 109)
+	coin_label.size = Vector2(24, 18)
+	coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_style_serif_label(coin_label, 12, Color("#332F29"))
 	ui_layer.add_child(coin_label)
+
+	status_label = Label.new()
+	status_label.text = "Explore, visit art, then find the EXIT"
+	status_label.position = Vector2(34, 138)
+	status_label.size = Vector2(332, 22)
+	status_label.clip_text = true
+	_style_serif_label(status_label, 11, Color("#564F45"), true)
+	ui_layer.add_child(status_label)
+
 	_update_sanity_ui()
 	_update_energy_ui()
 	_build_camera_warning_ui()
 
+	shop_card = Panel.new()
+	shop_card.name = "ShopCard"
+	shop_card.position = Vector2((view_size.x - 380.0) * 0.5, view_size.y - 86.0)
+	shop_card.size = Vector2(380.0, 58.0)
+	shop_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_card.add_theme_stylebox_override("panel", _editorial_card_style(0.94))
+	shop_card.visible = false
+	ui_layer.add_child(shop_card)
+
 	shop_prompt = Label.new()
-	shop_prompt.position = Vector2(0, view_size.y - 90.0)
-	shop_prompt.size = Vector2(view_size.x, 35)
+	shop_prompt.position = Vector2((view_size.x - 360.0) * 0.5, view_size.y - 78.0)
+	shop_prompt.size = Vector2(360.0, 24.0)
 	shop_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shop_prompt.add_theme_font_size_override("font_size", 18)
-	shop_prompt.add_theme_color_override("font_color", Color("#d9f2f2"))
+	_style_serif_label(shop_prompt, 13, Color("#2B2E36"))
 	shop_prompt.visible = false
 	ui_layer.add_child(shop_prompt)
-	water_progress_bar = ProgressBar.new()
-	water_progress_bar.position = Vector2((view_size.x - 260.0) * 0.5, view_size.y - 52.0)
-	water_progress_bar.size = Vector2(260.0, 12.0)
-	water_progress_bar.min_value = 0.0
-	water_progress_bar.max_value = float(game_params.shop.water_purchase_duration)
-	water_progress_bar.show_percentage = false
-	var water_progress_background := StyleBoxFlat.new()
-	water_progress_background.bg_color = Color(0.05, 0.08, 0.1, 0.9)
-	water_progress_background.set_corner_radius_all(4)
-	water_progress_bar.add_theme_stylebox_override("background", water_progress_background)
-	var water_progress_fill := StyleBoxFlat.new()
-	water_progress_fill.bg_color = Color("#64d8ff")
-	water_progress_fill.set_corner_radius_all(4)
-	water_progress_bar.add_theme_stylebox_override("fill", water_progress_fill)
+
+	water_progress_bar = _make_hairline_bar(
+		Vector2((view_size.x - 240.0) * 0.5, view_size.y - 45.0),
+		Vector2(240.0, 5.0),
+		float(game_params.shop.water_purchase_duration),
+		Color("#5B8089")
+	)
 	water_progress_bar.visible = false
 	ui_layer.add_child(water_progress_bar)
 
@@ -434,41 +484,37 @@ func _build_feedback_ui() -> void:
 	sanity_feedback_label.size = Vector2(300.0, 50.0)
 	sanity_feedback_label.pivot_offset = sanity_feedback_label.size * 0.5
 	sanity_feedback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sanity_feedback_label.add_theme_font_size_override("font_size", 28)
-	sanity_feedback_label.add_theme_color_override("font_color", Color("#ff5a67"))
-	sanity_feedback_label.add_theme_color_override("font_outline_color", Color("#32101a"))
-	sanity_feedback_label.add_theme_constant_override("outline_size", 6)
+	_style_serif_label(sanity_feedback_label, 24, Color("#8F1D35"))
+	sanity_feedback_label.add_theme_color_override("font_outline_color", Color("#F6F2E9"))
+	sanity_feedback_label.add_theme_constant_override("outline_size", 5)
 	sanity_feedback_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sanity_feedback_label.modulate.a = 0.0
 	ui_layer.add_child(sanity_feedback_label)
 
 func _build_camera_warning_ui() -> void:
-	camera_exposure_bar = ProgressBar.new()
-	camera_exposure_bar.position = Vector2((view_size.x - 300.0) * 0.5, 112.0)
-	camera_exposure_bar.size = Vector2(300.0, 14.0)
-	camera_exposure_bar.min_value = 0.0
-	camera_exposure_bar.max_value = 1.0
-	camera_exposure_bar.show_percentage = false
-	camera_exposure_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color(0.05, 0.06, 0.08, 0.92)
-	background.set_corner_radius_all(4)
-	camera_exposure_bar.add_theme_stylebox_override("background", background)
-	camera_exposure_fill = StyleBoxFlat.new()
-	camera_exposure_fill.bg_color = Color("#5a7399")
-	camera_exposure_fill.set_corner_radius_all(4)
-	camera_exposure_bar.add_theme_stylebox_override("fill", camera_exposure_fill)
+	camera_warning_card = Panel.new()
+	camera_warning_card.name = "CameraWarningCard"
+	camera_warning_card.position = Vector2((view_size.x - 360.0) * 0.5, 16.0)
+	camera_warning_card.size = Vector2(360.0, 50.0)
+	camera_warning_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	camera_warning_card.add_theme_stylebox_override("panel", _editorial_card_style(0.94))
+	camera_warning_card.visible = false
+	ui_layer.add_child(camera_warning_card)
+
+	camera_exposure_bar = _make_hairline_bar(
+		Vector2((view_size.x - 280.0) * 0.5, 28.0),
+		Vector2(280.0, 5.0),
+		1.0,
+		Color("#5a7399")
+	)
 	camera_exposure_bar.visible = false
 	ui_layer.add_child(camera_exposure_bar)
 
 	camera_warning_label = Label.new()
-	camera_warning_label.position = Vector2(0.0, 130.0)
-	camera_warning_label.size = Vector2(view_size.x, 28.0)
+	camera_warning_label.position = Vector2((view_size.x - 350.0) * 0.5, 39.0)
+	camera_warning_label.size = Vector2(350.0, 22.0)
 	camera_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	camera_warning_label.add_theme_font_size_override("font_size", 15)
-	camera_warning_label.add_theme_color_override("font_color", Color("#ff8a9a"))
-	camera_warning_label.add_theme_color_override("font_outline_color", Color("#2a0f18"))
-	camera_warning_label.add_theme_constant_override("outline_size", 5)
+	_style_serif_label(camera_warning_label, 11, Color("#7F1B32"))
 	camera_warning_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	camera_warning_label.visible = false
 	ui_layer.add_child(camera_warning_label)
@@ -476,18 +522,15 @@ func _build_camera_warning_ui() -> void:
 func _build_collectible_popup() -> void:
 	collectible_popup = PanelContainer.new()
 	collectible_popup.name = "CollectiblePopup"
-	collectible_popup.position = Vector2((view_size.x - 360.0) * 0.5, 105.0)
-	collectible_popup.size = Vector2(360.0, 145.0)
+	collectible_popup.position = Vector2((view_size.x - 380.0) * 0.5, 76.0)
+	collectible_popup.size = Vector2(380.0, 148.0)
 	collectible_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	collectible_popup.visible = false
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.055, 0.065, 0.08, 0.94)
-	panel_style.border_color = Color(1, 1, 1, 0.28)
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(9)
-	panel_style.content_margin_left = 12.0
+	var panel_style := _editorial_card_style(0.96)
+	panel_style.border_color = Color("#B8A171")
+	panel_style.content_margin_left = 14.0
 	panel_style.content_margin_top = 12.0
-	panel_style.content_margin_right = 12.0
+	panel_style.content_margin_right = 14.0
 	panel_style.content_margin_bottom = 12.0
 	collectible_popup.add_theme_stylebox_override("panel", panel_style)
 	ui_layer.add_child(collectible_popup)
@@ -496,7 +539,7 @@ func _build_collectible_popup() -> void:
 	row.add_theme_constant_override("separation", 16)
 	collectible_popup.add_child(row)
 	collectible_texture = TextureRect.new()
-	collectible_texture.custom_minimum_size = Vector2(120.0, 120.0)
+	collectible_texture.custom_minimum_size = Vector2(116.0, 116.0)
 	collectible_texture.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 	collectible_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	collectible_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -505,16 +548,15 @@ func _build_collectible_popup() -> void:
 	var text_column := VBoxContainer.new()
 	text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_column.add_theme_constant_override("separation", 4)
 	row.add_child(text_column)
 	var collected_label := Label.new()
-	collected_label.text = "COLLECTED"
-	collected_label.add_theme_font_size_override("font_size", 12)
-	collected_label.add_theme_color_override("font_color", Color("#f4d35e"))
+	collected_label.text = "CATALOGUE ENTRY"
+	_style_serif_label(collected_label, 10, Color("#8D7344"))
 	text_column.add_child(collected_label)
 	collectible_name = Label.new()
 	collectible_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	collectible_name.add_theme_font_size_override("font_size", 19)
-	collectible_name.add_theme_color_override("font_color", Color.WHITE)
+	_style_serif_label(collectible_name, 16, Color("#22252D"))
 	text_column.add_child(collectible_name)
 
 func _show_collectible(texture: Texture2D, item_name: String) -> void:
@@ -857,6 +899,8 @@ func _complete_game() -> void:
 	player_camera.offset = Vector2.ZERO
 	camera_exposure_bar.visible = false
 	camera_warning_label.visible = false
+	if camera_warning_card != null:
+		camera_warning_card.visible = false
 	_show_celebration_page()
 
 func _update_camera_warning_ui() -> void:
@@ -883,20 +927,24 @@ func _update_camera_warning_ui() -> void:
 	var show_warning := source != null and progress > 0.01
 	camera_exposure_bar.visible = show_warning
 	camera_warning_label.visible = show_warning
+	if camera_warning_card != null:
+		camera_warning_card.visible = show_warning
 	if not show_warning:
 		return
 	camera_exposure_bar.value = progress
-	camera_exposure_fill.bg_color = Color("#5a7399").lerp(Color("#b0153a"), progress)
+	camera_exposure_bar.fill_color = Color("#5a7399").lerp(Color("#9e1938"), progress)
 	if tracked_camera == null:
-		camera_warning_label.text = "CAMERA LOST YOU  •  EXPOSURE COOLING"
+		camera_warning_label.text = "Camera lost you · exposure cooling"
+		camera_warning_label.add_theme_color_override("font_color", Color("#5B636E"))
 		return
+	camera_warning_label.add_theme_color_override("font_color", Color("#8A1A32"))
 	var screen_position := get_viewport().get_canvas_transform() * source.global_position
 	var safe_screen_rect := Rect2(Vector2.ZERO, view_size)
 	if safe_screen_rect.has_point(screen_position):
-		camera_warning_label.text = "⚠ IN CAMERA FRAME  •  FIND COVER"
+		camera_warning_label.text = "In camera frame · find cover"
 	else:
 		var direction := player.global_position.direction_to(source.global_position)
-		camera_warning_label.text = "⚠ OFF-SCREEN CAMERA %s  •  FIND COVER" % [
+		camera_warning_label.text = "Off-screen camera %s · find cover" % [
 			_direction_arrow(direction)
 		]
 
@@ -909,8 +957,8 @@ func _update_energy_ui() -> void:
 	if player == null or energy_bar == null:
 		return
 	energy_bar.value = player.energy
-	energy_value_label.text = "ENERGY  %d / %d" % [roundi(player.energy), roundi(player.maximum_energy)]
-	coin_label.text = "COINS  %d" % coins
+	energy_value_label.text = "%d / %d" % [roundi(player.energy), roundi(player.maximum_energy)]
+	coin_label.text = "%d" % coins
 
 func _update_shops(delta: float) -> void:
 	var shop_kind := ""
@@ -918,6 +966,8 @@ func _update_shops(delta: float) -> void:
 		shop_kind = "water"
 	elif ice_cream_shop != null and ice_cream_shop.player_is_next_to(player.global_position):
 		shop_kind = "ice_cream"
+	if shop_card != null:
+		shop_card.visible = shop_kind != ""
 	shop_prompt.visible = shop_kind != ""
 	water_progress_bar.visible = shop_kind != ""
 	if shop_kind == "":
@@ -931,6 +981,8 @@ func _update_shops(delta: float) -> void:
 		shop_purchase_progress = 0.0
 		shop_purchase_available = true
 	var is_water := shop_kind == "water"
+	if water_progress_bar != null:
+		water_progress_bar.fill_color = Color("#5B8089") if is_water else Color("#C87C84")
 	var item_name := "Water" if is_water else "Ice cream"
 	var price := int(game_params.shop.water_price if is_water else game_params.shop.ice_cream_price)
 	var duration := float(
@@ -994,7 +1046,7 @@ func _switch_floor() -> void:
 	_find_current_level_shops()
 	stair_cooldown = STAIR_COOLDOWN_DURATION
 	player.position += FLOOR_CHANGE_OFFSET
-	floor_label.text = "LEVEL %d" % current_floor
+	floor_label.text = "Level %d" % current_floor
 	minimap.set_level(_current_level(), current_floor)
 	status_label.text = "Entered Level %d" % current_floor
 	for tourist in crowd_nodes:
@@ -1084,48 +1136,72 @@ func _show_sanity_loss(amount: float) -> void:
 
 func _show_celebration_page() -> void:
 	var page := ColorRect.new()
-	page.color = Color("#171923")
+	page.color = Color("#F3EEE3")
 	page.size = view_size
 	ui_layer.add_child(page)
 
+	var frame := Panel.new()
+	frame.position = Vector2(72.0, 56.0)
+	frame.size = view_size - Vector2(144.0, 112.0)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame_style := StyleBoxFlat.new()
+	frame_style.bg_color = Color(0.975, 0.961, 0.929, 0.85)
+	frame_style.border_color = Color("#BFA97A")
+	frame_style.set_border_width_all(1)
+	frame.add_theme_stylebox_override("panel", frame_style)
+	page.add_child(frame)
+
+	var kicker := Label.new()
+	kicker.text = "MUSÉE DU LOUVRE  ·  CATALOGUE NOTE"
+	kicker.position = Vector2(0, 155)
+	kicker.size = Vector2(view_size.x, 28)
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_serif_label(kicker, 13, Color("#8A7346"))
+	page.add_child(kicker)
+
 	var heading := Label.new()
-	heading.text = "MUSEUM VISIT COMPLETE"
-	heading.position = Vector2(0, 65)
-	heading.size = Vector2(view_size.x, 55)
+	heading.text = "Exhibition Visit Complete"
+	heading.position = Vector2(0, 195)
+	heading.size = Vector2(view_size.x, 60)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 38)
-	heading.add_theme_color_override("font_color", Color("#f4d35e"))
+	_style_serif_label(heading, 38, Color("#22252D"))
 	page.add_child(heading)
 
+	var rule := ColorRect.new()
+	rule.color = Color("#C9B894")
+	rule.position = Vector2((view_size.x - 160.0) * 0.5, 272.0)
+	rule.size = Vector2(160.0, 1.5)
+	page.add_child(rule)
+
 	var summary := Label.new()
-	summary.text = "Art visited: %d / %d\nCamera exposures: %d" % [_visited_count(), attractions.size(), exposures]
-	summary.position = Vector2(0, 130)
-	summary.size = Vector2(view_size.x, 80)
+	summary.text = "Works viewed: %d of %d\nCamera exposures: %d" % [_visited_count(), attractions.size(), exposures]
+	summary.position = Vector2(0, 305)
+	summary.size = Vector2(view_size.x, 86)
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	summary.add_theme_font_size_override("font_size", 24)
+	_style_serif_label(summary, 22, Color("#3E3A33"))
 	page.add_child(summary)
 
 	var result := Label.new()
-	result.position = Vector2(0, 245)
+	result.position = Vector2(0, 425)
 	result.size = Vector2(view_size.x, 70)
 	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	result.add_theme_font_size_override("font_size", 28)
 	if exposures == 0:
-		result.text = "PERFECT RUN — YOU STAYED OUT OF EVERY FRAME!"
-		result.add_theme_color_override("font_color", Color("#70e0a1"))
+		result.text = "A Quiet Walk — Untouched by Every Lens"
+		_style_serif_label(result, 25, Color("#3E6B56"), true)
 	else:
-		result.text = "You made it, but the cameras caught you %d time%s." % [
+		result.text = "You reached the exit, caught in %d tourist frame%s." % [
 			exposures,
 			"" if exposures == 1 else "s",
 		]
+		_style_serif_label(result, 24, Color("#7F2337"), true)
 	page.add_child(result)
 
 	var restart_hint := Label.new()
-	restart_hint.text = "Press R to travel again"
-	restart_hint.position = Vector2(0, 525)
+	restart_hint.text = "Press R to walk the galleries again"
+	restart_hint.position = Vector2(0, view_size.y - 145.0)
 	restart_hint.size = Vector2(view_size.x, 35)
 	restart_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	restart_hint.add_theme_font_size_override("font_size", 20)
+	_style_serif_label(restart_hint, 16, Color("#6A6255"))
 	page.add_child(restart_hint)
 
 func _update_sanity_ui() -> void:
@@ -1134,10 +1210,10 @@ func _update_sanity_ui() -> void:
 	var impaired := sanity < sanity_impaired_threshold
 	player.set_sanity_effect(impaired, sanity_impaired_speed_multiplier, sanity_reverse_controls)
 	sanity_bar.value = maxf(sanity, 0.0)
-	sanity_label.text = "SANITY  %d" % roundi(sanity)
-	sanity_label.add_theme_color_override("font_color", Color("#ff6b6b") if impaired else Color.WHITE)
+	sanity_label.text = "%d" % roundi(sanity)
+	sanity_label.add_theme_color_override("font_color", Color("#9E1B36") if impaired else Color("#686155"))
 	if sanity_vignette != null:
 		sanity_vignette.set_sanity(sanity, sanity_maximum, sanity_impaired_threshold)
 
 func _update_art_text() -> void:
-	art_label.text = "ART %d / %d" % [_visited_count(), attractions.size()]
+	art_label.text = "Art %d / %d" % [_visited_count(), attractions.size()]

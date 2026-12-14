@@ -31,6 +31,7 @@ func _run() -> void:
 	await _test_level_geometry_and_floor_switch()
 	await _test_player_poses()
 	await _test_tourist_poses()
+	await _test_editorial_scene_and_hud()
 	if failures == 0:
 		print("PASS: %d assertions" % assertions)
 		quit(0)
@@ -625,6 +626,29 @@ func _test_tourist_poses() -> void:
 			_expect(false, "%s sprite feet sit on its foot point" % tourist.tourist_type)
 		tourist.queue_free()
 	player.queue_free()
+	await process_frame
+
+func _test_editorial_scene_and_hud() -> void:
+	print("Editorial scene and widescreen HUD")
+	var game := MAIN_SCENE.instantiate()
+	get_root().add_child(game)
+	await process_frame
+	for tourist in game.crowd_nodes:
+		tourist.set_physics_process(false)
+	_expect(game.energy_bar.size.y <= 8.0 and game.sanity_bar.size.y <= 8.0, "HUD energy and sanity meters render as slim hairline bars")
+	_expect(game.energy_bar.get_rect().end.y < game.sanity_bar.position.y, "energy and sanity bars do not overlap vertically")
+	var hud_rect := Rect2(game.hud_card.position, game.hud_card.size)
+	var warning_rect := Rect2(game.camera_warning_card.position, game.camera_warning_card.size)
+	var minimap_rect := Rect2(game.minimap.position, game.minimap.size)
+	_expect(not hud_rect.intersects(warning_rect) and not warning_rect.intersects(minimap_rect), "top HUD card, camera warning banner, and floor-plan minimap do not overlap")
+	var sample_artwork: MuseumArtwork = game.attractions[0].node
+	var carpet := sample_artwork.get_node("Carpet") as Polygon2D
+	_expect(is_zero_approx(carpet.self_modulate.a) and sample_artwork.contains_world_point(sample_artwork.viewing_position()), "legacy carpet texture is hidden while viewing polygon remains active")
+	_expect(WaterShop.CART_TEXTURE != null and IceCreamShop.CART_TEXTURE != null and MuseumWall.COLUMN_TEXTURE != null, "illustrated museum prop textures are loaded")
+	var l0_stairs: MuseumLocationMarker = game.get_node("Level0/Markers/Stairs")
+	var l1_stairs: MuseumLocationMarker = game.get_node("Level1/Markers/Stairs")
+	_expect(l0_stairs.is_stairs_going_up() and not l1_stairs.is_stairs_going_up(), "level 0 stairs ascend upward while level 1 stairs descend downward")
+	game.queue_free()
 	await process_frame
 
 func _respawn_and_capture(game: Node2D) -> Array:

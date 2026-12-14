@@ -2,9 +2,15 @@
 class_name MuseumWall
 extends StaticBody2D
 
+const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
+const DESK_TEXTURE := preload("res://assets/scene/props/registration_desk.png")
+const KIOSK_TEXTURE := preload("res://assets/scene/props/info_kiosk.png")
+const COLUMN_TEXTURE := preload("res://assets/scene/props/column.png")
+
 @export var wall_size := Vector2(200, 30):
 	set(value):
 		wall_size = value
+		_update_static_z_index()
 		queue_redraw()
 		_update_collision()
 @export_enum("wall", "registration_desk", "information_kiosk", "column") var structure_type := "wall":
@@ -22,6 +28,7 @@ extends StaticBody2D
 
 func _ready() -> void:
 	z_as_relative = false
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_update_static_z_index()
 	_update_collision()
 	queue_redraw()
@@ -50,63 +57,72 @@ func _draw() -> void:
 	var rect := Rect2(-wall_size * 0.5, wall_size)
 	match structure_type:
 		"registration_desk":
-			var desk_height := minf(visual_height, 48.0)
-			var desk_front := _draw_extruded_box(
-				rect,
-				desk_height,
-				Color("#594638"),
-				Color("#6c513b"),
-				Color("#49372c")
-			)
-			draw_line(
-				Vector2(desk_front.position.x, desk_front.position.y + 9.0),
-				Vector2(desk_front.end.x, desk_front.position.y + 9.0),
-				Color("#d8b081"),
-				4.0
-			)
-			_draw_centered_label_at(
-				structure_label if structure_label != "" else "REGISTRATION",
-				desk_front.get_center() + Vector2(0, 5),
-				Color.WHITE
-			)
+			_draw_prop_with_shadow(DESK_TEXTURE, wall_size.x * 1.06, rect.end.y + 2.0, Vector2(wall_size.x * 0.52, 13.0))
+			if structure_label != "":
+				_draw_centered_label_at(structure_label, Vector2(0, 6), Color("#F7F2E8"), 10)
 		"information_kiosk":
-			draw_rect(rect, Color("#315d73"), true)
-			draw_rect(rect.grow(-6.0), Color("#78a9b8"), true)
-			_draw_centered_label(structure_label if structure_label != "" else "i", Color.WHITE, 22)
+			_draw_prop_with_shadow(KIOSK_TEXTURE, wall_size.x * 1.06, rect.end.y + 2.0, Vector2(wall_size.x * 0.48, 13.0))
+			if structure_label != "":
+				_draw_centered_label_at(structure_label, Vector2(0, -16), Color("#F7F2E8"), 14)
 		"column":
-			var radius := minf(wall_size.x, wall_size.y) * 0.5
-			draw_circle(Vector2.ZERO, radius, Color("#746b61"))
-			draw_circle(Vector2.ZERO, radius * 0.72, Color("#aaa093"))
+			_draw_prop_with_shadow(COLUMN_TEXTURE, wall_size.x * 1.05, rect.end.y + 3.0, Vector2(wall_size.x * 0.50, 17.0))
 		_:
-			_draw_extruded_box(rect, visual_height, Color("#655d54"), Color("#9f8e7b"), Color("#786958"))
+			_draw_gallery_wall(rect, visual_height)
 
-func _draw_extruded_box(
-	rect: Rect2,
-	height: float,
-	top_color: Color,
-	front_color: Color,
-	side_color: Color
-) -> Rect2:
+func _draw_prop_with_shadow(tex: Texture2D, target_width: float, bottom_y: float, shadow_radii: Vector2) -> void:
+	draw_set_transform(Vector2(0.0, bottom_y - 3.0), 0.0, Vector2(1.0, shadow_radii.y / maxf(shadow_radii.x, 1.0)))
+	draw_circle(Vector2.ZERO, shadow_radii.x, Color(0.26, 0.22, 0.17, 0.17))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if tex == null:
+		return
+	var aspect := float(tex.get_height()) / maxf(float(tex.get_width()), 1.0)
+	var draw_size := Vector2(target_width, target_width * aspect)
+	var dest := Rect2(Vector2(-draw_size.x * 0.5, bottom_y - draw_size.y), draw_size)
+	draw_texture_rect(tex, dest, false)
+
+func _draw_gallery_wall(rect: Rect2, height: float) -> void:
+	# Soft floor shadow along the south baseboard.
+	draw_rect(Rect2(rect.position.x + 2.0, rect.end.y, rect.size.x, 6.0), Color(0.26, 0.23, 0.18, 0.12), true)
+
 	if height <= 0.0:
-		draw_rect(rect, top_color, true)
-		return rect
-	var raised_rect := Rect2(rect.position - Vector2(0, height), rect.size)
-	var front_rect := Rect2(Vector2(rect.position.x, raised_rect.end.y), Vector2(rect.size.x, height))
-	var right_side := PackedVector2Array([
-		raised_rect.position + Vector2(raised_rect.size.x, 0),
-		raised_rect.end,
-		rect.end,
-		Vector2(rect.end.x, rect.position.y)
-	])
-	draw_colored_polygon(right_side, side_color)
-	draw_rect(front_rect, front_color, true)
-	draw_rect(raised_rect, top_color, true)
-	draw_line(raised_rect.position, Vector2(raised_rect.end.x, raised_rect.position.y), top_color.lightened(0.16), 2.0)
-	draw_line(Vector2(front_rect.position.x, front_rect.end.y), front_rect.end, front_color.darkened(0.2), 3.0)
-	return front_rect
+		draw_rect(rect, Color("#EAE3D5"), true)
+		draw_rect(rect, Color("#9B9283"), false, 1.5)
+		return
 
-func _draw_centered_label(text: String, color: Color, font_size := 12) -> void:
-	_draw_centered_label_at(text, Vector2.ZERO, color, font_size)
+	var raised_rect := Rect2(rect.position - Vector2(0.0, height), rect.size)
+	var front_rect := Rect2(Vector2(rect.position.x, raised_rect.end.y), Vector2(rect.size.x, height))
+
+	# Front gallery plaster face (muted pale sage-stone) with cornice and limestone baseboard.
+	draw_rect(front_rect, Color("#CBD1C3"), true)
+	var cornice_h := minf(5.0, height * 0.2)
+	var base_h := minf(7.0, height * 0.25)
+	draw_rect(Rect2(front_rect.position, Vector2(front_rect.size.x, cornice_h)), Color("#DED8CA"), true)
+	draw_rect(
+		Rect2(Vector2(front_rect.position.x, front_rect.end.y - base_h), Vector2(front_rect.size.x, base_h)),
+		Color("#B4ABA0"),
+		true
+	)
+	draw_line(
+		Vector2(front_rect.position.x, front_rect.end.y - base_h),
+		Vector2(front_rect.end.x, front_rect.end.y - base_h),
+		Color("#968D80"),
+		1.0
+	)
+	draw_line(
+		Vector2(front_rect.position.x, front_rect.end.y),
+		front_rect.end,
+		Color("#7D7568"),
+		2.0
+	)
+	draw_line(front_rect.position, Vector2(front_rect.position.x, front_rect.end.y), Color("#9B9283"), 1.2)
+	draw_line(Vector2(front_rect.end.x, front_rect.position.y), front_rect.end, Color("#9B9283"), 1.2)
+
+	# Architectural wall cap with double-line plan moulding (matches the editorial floor-plan look).
+	draw_rect(raised_rect, Color("#ECE5D8"), true)
+	draw_rect(raised_rect, Color("#968D7F"), false, 1.6)
+	if raised_rect.size.x > 14.0 and raised_rect.size.y > 14.0:
+		draw_rect(raised_rect.grow(-4.5), Color("#F7F3EA"), true)
+		draw_rect(raised_rect.grow(-4.5), Color("#C7BEB0"), false, 1.1)
 
 func _draw_centered_label_at(
 	text: String,
@@ -114,9 +130,10 @@ func _draw_centered_label_at(
 	color: Color,
 	font_size := 12
 ) -> void:
-	var text_size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var font: Font = SERIF_FONT if SERIF_FONT != null else ThemeDB.fallback_font
+	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	draw_string(
-		ThemeDB.fallback_font,
+		font,
 		center + Vector2(-text_size.x * 0.5, text_size.y * 0.3),
 		text,
 		HORIZONTAL_ALIGNMENT_LEFT,
