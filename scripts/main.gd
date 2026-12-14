@@ -455,7 +455,7 @@ func _build_camera_warning_ui() -> void:
 	background.set_corner_radius_all(4)
 	camera_exposure_bar.add_theme_stylebox_override("background", background)
 	camera_exposure_fill = StyleBoxFlat.new()
-	camera_exposure_fill.bg_color = Color("#f4d35e")
+	camera_exposure_fill.bg_color = Color("#5a7399")
 	camera_exposure_fill.set_corner_radius_all(4)
 	camera_exposure_bar.add_theme_stylebox_override("fill", camera_exposure_fill)
 	camera_exposure_bar.visible = false
@@ -466,7 +466,9 @@ func _build_camera_warning_ui() -> void:
 	camera_warning_label.size = Vector2(view_size.x, 28.0)
 	camera_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	camera_warning_label.add_theme_font_size_override("font_size", 15)
-	camera_warning_label.add_theme_color_override("font_color", Color("#f4d35e"))
+	camera_warning_label.add_theme_color_override("font_color", Color("#ff8a9a"))
+	camera_warning_label.add_theme_color_override("font_outline_color", Color("#2a0f18"))
+	camera_warning_label.add_theme_constant_override("outline_size", 5)
 	camera_warning_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	camera_warning_label.visible = false
 	ui_layer.add_child(camera_warning_label)
@@ -874,6 +876,8 @@ func _update_camera_warning_ui() -> void:
 		if tourist.is_tracking_player and tourist.exposure_progress > tracked_progress:
 			tracked_camera = tourist
 			tracked_progress = tourist.exposure_progress
+	if player != null and player.has_method("set_camera_threat"):
+		player.set_camera_threat(tracked_progress if tracked_camera != null else 0.0)
 	var source := tracked_camera if tracked_camera != null else cooling_camera
 	var progress := tracked_progress if tracked_camera != null else cooling_progress
 	var show_warning := source != null and progress > 0.01
@@ -882,7 +886,7 @@ func _update_camera_warning_ui() -> void:
 	if not show_warning:
 		return
 	camera_exposure_bar.value = progress
-	camera_exposure_fill.bg_color = Color("#f4d35e").lerp(Color("#ff3b30"), progress)
+	camera_exposure_fill.bg_color = Color("#5a7399").lerp(Color("#b0153a"), progress)
 	if tracked_camera == null:
 		camera_warning_label.text = "CAMERA LOST YOU  •  EXPOSURE COOLING"
 		return

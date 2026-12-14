@@ -13,7 +13,7 @@
 	"energy_maximum": 100.0,
 	"energy_recovery_per_second": 1.0,
 	"dash_energy_cost": 25.0,
-	"debug_show_foot_circle": true
+	"debug_show_foot_circle": false
   },
   "sanity": {
 	"maximum": 100.0,

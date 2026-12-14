@@ -8,7 +8,7 @@ A small Godot 4 top-down survival prototype. Cross a crowded museum from the ent
 2. Run the project (`F6`/`F5`).
 3. Move with WASD or the arrow keys.
 4. Press `Space` to dash in your movement direction.
-5. Yellow cones show a camera being aimed. Exposure builds while you remain in frame and cools down when you escape or move behind cover.
+5. Slate-blue cones show a camera being aimed (plum for influencer video); they turn wine red as the camera locks on. Exposure builds while you remain in frame and cools down when you escape or move behind cover.
 6. Leave the frame before the exposure meter fills and the camera flashes red. Off-screen warnings point toward cameras that are tracking you.
 7. Completed photos reduce sanity. Negative sanity slows the player and reverses movement controls until sanity recovers. Reach the exit to finish.
 

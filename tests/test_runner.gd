@@ -29,6 +29,7 @@ func _run() -> void:
 	await _test_artwork_and_entry_exit()
 	await _test_sanity_system()
 	await _test_level_geometry_and_floor_switch()
+	await _test_player_poses()
 	if failures == 0:
 		print("PASS: %d assertions" % assertions)
 		quit(0)
@@ -552,6 +553,31 @@ func _test_level_geometry_and_floor_switch() -> void:
 		game._update_shops(float(game.game_params.shop.water_purchase_duration) + 0.05)
 		_expect(game.coins == coins_before - int(game.game_params.shop.water_price), "buying water on level 1 spends a coin")
 	game.queue_free()
+	await process_frame
+
+func _test_player_poses() -> void:
+	print("Player poses")
+	var player := _make_player()
+	player._update_pose(0.016)
+	_expect(player.current_pose == "front", "idle player faces the viewer")
+	player.velocity = Vector2(-150, 0)
+	player._update_pose(0.016)
+	_expect(player.current_pose == "side" and player.character_sprite.flip_h, "walking left shows the mirrored side pose")
+	player.velocity = Vector2(0, -150)
+	player._update_pose(0.016)
+	_expect(player.current_pose == "back", "walking up shows the back pose")
+	player.velocity = Vector2.ZERO
+	player.set_camera_threat(0.8)
+	player._update_pose(0.016)
+	_expect(player.current_pose == "hide", "a locked-on camera makes the player hide behind the brochure")
+	player.set_camera_threat(0.0)
+	player.dash_timer = 0.1
+	player.dash_direction = Vector2.LEFT
+	player._update_pose(0.016)
+	_expect(player.current_pose == "dash" and player.character_sprite.flip_h, "dashing left shows the mirrored dash pose")
+	var sprite_bottom: float = player.character_sprite.position.y + (player.character_sprite.offset.y + player.character_sprite.texture.get_height() - player.SPRITE_FOOT_PADDING) * player.character_sprite.scale.y
+	_expect(absf(sprite_bottom) < 1.0, "sprite feet sit on the collision origin")
+	player.queue_free()
 	await process_frame
 
 func _respawn_and_capture(game: Node2D) -> Array:

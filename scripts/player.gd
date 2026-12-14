@@ -1,11 +1,21 @@
 extends CharacterBody2D
 
-const PLAYER_TEXTURE := preload("res://assets/player/player_cutout.png")
+const POSE_TEXTURES := {
+	"front": preload("res://assets/player/player_front.png"),
+	"back": preload("res://assets/player/player_back.png"),
+	"side": preload("res://assets/player/player_side.png"),
+	"walk": preload("res://assets/player/player_walk.png"),
+	"hide": preload("res://assets/player/player_hide.png"),
+	"dash": preload("res://assets/player/player_dash.png"),
+}
 const FOOT_COLLISION_RADIUS := 17.0
-const SPRITE_SCALE := 0.14
-# The visible character ends at y=416 in the 447px source image. Offset it so
-# the CharacterBody2D origin and collision circle sit at the character's feet.
-const SPRITE_FOOT_OFFSET := Vector2(0, -27)
+# On-screen height of the character in world pixels.
+const SPRITE_HEIGHT := 80.0
+# Transparent margin below the feet in the sliced pose images.
+const SPRITE_FOOT_PADDING := 6.0
+const WALK_FRAME_DURATION := 0.18
+# Camera exposure above which the character raises the brochure to hide.
+const HIDE_EXPOSURE_THRESHOLD := 0.35
 
 var speed: float
 var acceleration: float
@@ -36,24 +46,35 @@ var character_sprite: Sprite2D
 var sanity_impaired := false
 var sanity_speed_multiplier := 1.0
 var sanity_reverse_controls := false
+var camera_threat := 0.0
+var current_pose := "front"
+# Visual facing only; starts toward the viewer. Dash still uses last_move_direction.
+var facing_direction := Vector2.DOWN
+var walk_timer := 0.0
 
 func _ready() -> void:
 	z_as_relative = false
 	_update_depth_z_index()
 	character_sprite = Sprite2D.new()
-	character_sprite.texture = PLAYER_TEXTURE
-	character_sprite.scale = Vector2(SPRITE_SCALE, SPRITE_SCALE)
-	character_sprite.position = SPRITE_FOOT_OFFSET
+	character_sprite.name = "CharacterSprite"
+	# Anchor the sprite at the feet so the body origin and collision circle
+	# stay on the floor contact point for every pose.
+	character_sprite.centered = false
+	# The pose art is ~4x the on-screen size; mipmaps keep it smooth when shrunk.
+	character_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(character_sprite)
+	_set_pose("front")
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_depth_z_index()
+	_update_pose(delta)
 
 func _physics_process(delta: float) -> void:
 	energy = minf(energy + energy_recovery_per_second * delta, maximum_energy)
 	var direction := _movement_input()
 	if direction.length_squared() > 0.0:
 		last_move_direction = direction.normalized()
+		facing_direction = last_move_direction
 	_update_dash_input()
 	_update_velocity(direction, delta)
 	dash_cooldown_timer = maxf(dash_cooldown_timer - delta, 0.0)
@@ -98,6 +119,54 @@ func set_sanity_effect(impaired: bool, speed_multiplier: float, reverse_controls
 	sanity_impaired = impaired
 	sanity_speed_multiplier = speed_multiplier
 	sanity_reverse_controls = reverse_controls
+
+## Highest exposure (0..1) of any camera currently tracking the player.
+func set_camera_threat(value: float) -> void:
+	camera_threat = clampf(value, 0.0, 1.0)
+
+func _update_pose(delta: float) -> void:
+	if character_sprite == null:
+		return
+	var moving := velocity.length_squared() > 100.0
+	var pose := "front"
+	var face_left := false
+	if dash_timer > 0.0:
+		pose = "dash"
+		face_left = dash_direction.x < 0.0
+	elif invulnerable or camera_threat >= HIDE_EXPOSURE_THRESHOLD:
+		pose = "hide"
+	else:
+		var facing := velocity if moving else facing_direction
+		if absf(facing.x) > absf(facing.y) * 1.2:
+			pose = "side"
+			face_left = facing.x < 0.0
+		elif facing.y < 0.0:
+			pose = "back"
+		else:
+			pose = "front"
+	# Walking: alternate stride frames facing the camera, and add a small
+	# step bob for every walking direction.
+	var bob := 0.0
+	if moving and dash_timer <= 0.0:
+		walk_timer += delta
+		var step := int(walk_timer / WALK_FRAME_DURATION) % 2
+		if pose == "front" and step == 1:
+			pose = "walk"
+		bob = -2.0 * absf(sin(walk_timer / WALK_FRAME_DURATION * PI))
+	else:
+		walk_timer = 0.0
+	_set_pose(pose, face_left, bob)
+
+func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
+	current_pose = pose
+	var texture: Texture2D = POSE_TEXTURES[pose]
+	var size := texture.get_size()
+	var scale_factor := SPRITE_HEIGHT / maxf(size.y - SPRITE_FOOT_PADDING * 2.0, 1.0)
+	character_sprite.texture = texture
+	character_sprite.flip_h = face_left
+	character_sprite.scale = Vector2.ONE * scale_factor
+	character_sprite.offset = Vector2(-size.x * 0.5, -(size.y - SPRITE_FOOT_PADDING))
+	character_sprite.position = Vector2(0.0, bob)
 
 func _movement_input() -> Vector2:
 	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
@@ -172,6 +241,10 @@ func _spawn_dash_afterimage() -> void:
 	var afterimage := Sprite2D.new()
 	afterimage.name = "DashAfterimage"
 	afterimage.texture = character_sprite.texture
+	afterimage.centered = false
+	afterimage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	afterimage.offset = character_sprite.offset
+	afterimage.flip_h = character_sprite.flip_h
 	afterimage.modulate = Color(0.25, 0.92, 1.0, 0.34)
 	afterimage.z_as_relative = false
 	afterimage.z_index = z_index - 1
@@ -195,6 +268,10 @@ func _update_depth_z_index() -> void:
 	z_index = int(round(global_position.y))
 
 func _draw() -> void:
+	# Flat ground contact shadow under the feet.
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.38))
+	draw_circle(Vector2.ZERO, 18.0, Color(0.36, 0.30, 0.22, 0.22))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if debug_show_foot_circle:
 		draw_circle(Vector2.ZERO, FOOT_COLLISION_RADIUS, Color(0.1, 1.0, 0.25, 0.2))
 		draw_arc(

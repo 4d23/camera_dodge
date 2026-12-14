@@ -6,6 +6,12 @@ signal photographed
 enum CameraState { TRAVEL, AIM, FLASH, COOLDOWN }
 
 const BODY_FOOT_OFFSET := 16.0
+# Camera cones use cool slate and plum so they never blend into the player's
+# mustard coat, and shift to wine red as a camera locks on.
+const CAMERA_CONE_IDLE_COLOR := Color(0.33, 0.45, 0.6, 0.2)
+const CAMERA_CONE_VIDEO_COLOR := Color(0.55, 0.3, 0.58, 0.24)
+const CAMERA_CONE_LOCKED_COLOR := Color(0.62, 0.08, 0.2, 0.5)
+const CAMERA_CONE_FLASH_COLOR := Color(0.7, 0.06, 0.18, 0.58)
 const BODY_COLORS := {
 	"regular": Color("#5b6ee1"),
 	"kid": Color("#ff8c42"),
@@ -598,13 +604,13 @@ func _draw_camera_cone() -> void:
 	var takes_video := bool(type_params.get("takes_video", false))
 	var is_video := takes_video and state == CameraState.AIM
 	var idle_color := (
-		Color(0.95, 0.12, 0.55, 0.22)
+		CAMERA_CONE_VIDEO_COLOR
 		if is_video
-		else Color(1.0, 0.82, 0.18, 0.18)
+		else CAMERA_CONE_IDLE_COLOR
 	)
-	var color := idle_color.lerp(Color(1.0, 0.18, 0.12, 0.52), exposure_progress)
+	var color := idle_color.lerp(CAMERA_CONE_LOCKED_COLOR, exposure_progress)
 	if state == CameraState.FLASH:
-		color = Color(1.0, 0.18, 0.12, 0.55)
+		color = CAMERA_CONE_FLASH_COLOR
 	var half_fov := deg_to_rad(fov_degrees * 0.5)
 	var cone_origin := Vector2(18, 0).rotated(aim_angle)
 	var arc_points := PackedVector2Array()
