@@ -6,6 +6,9 @@ signal photographed
 enum CameraState { TRAVEL, AIM, FLASH, COOLDOWN }
 
 const BODY_FOOT_OFFSET := 16.0
+const ADULT_COLLISION_RADIUS := 14.0
+const KID_COLLISION_RADIUS := 11.0
+const PLAYER_FOOT_RADIUS := 17.0
 # Camera cones use cool slate and plum so they never blend into the player's
 # mustard coat, and shift to wine red as a camera locks on.
 const CAMERA_CONE_IDLE_COLOR := Color(0.22, 0.42, 0.7, 0.24)
@@ -49,6 +52,7 @@ var is_tour_guide := false
 var group_guide: Node2D
 var follow_wobble := Vector2.ZERO
 var previous_group_member: Node2D
+var body_collider: StaticBody2D
 var line_barrier: StaticBody2D
 var line_barrier_shape: RectangleShape2D
 var crowd: Array = []
@@ -133,6 +137,7 @@ func setup(config: Dictionary) -> void:
 	view_radius = _param("view_radius")
 	fov_degrees = _param("fov_degrees")
 	rng.seed = int(config.get("seed", 0))
+	_build_body_collider()
 	if tourist_type == "elderly" and not is_tour_guide:
 		# Each follower keeps an imperfect place in the group instead of
 		# marching in an exact formation.
@@ -468,6 +473,7 @@ func _move_with_current_velocity(delta: float) -> void:
 		var smoothed_speed := move_toward(velocity.length(), target_speed, delta * 45.0)
 		velocity = Vector2.from_angle(turned_angle) * smoothed_speed
 	var next_position := position + velocity * delta
+	next_position = _avoid_overlapping_player(next_position)
 	if _inside_wall(next_position):
 		_choose_wall_detour()
 		# Slow down while turning instead of instantly reversing direction.
@@ -475,6 +481,38 @@ func _move_with_current_velocity(delta: float) -> void:
 	else:
 		position = next_position
 	_bounce_inside_bounds()
+
+func _foot_position() -> Vector2:
+	return global_position + Vector2(0.0, BODY_FOOT_OFFSET)
+
+func _body_collision_radius() -> float:
+	return KID_COLLISION_RADIUS if tourist_type == "kid" else ADULT_COLLISION_RADIUS
+
+func _player_has_collider() -> bool:
+	for child in player.get_children():
+		if child is CollisionShape2D:
+			return true
+	return false
+
+func _avoid_overlapping_player(next_position: Vector2) -> Vector2:
+	if tourist_type == "kid" or not is_instance_valid(player) or not _player_has_collider():
+		return next_position
+	var delta_pos := next_position - position
+	var current_foot := _foot_position()
+	var next_foot := current_foot + delta_pos
+	var player_foot := player.global_position
+	var min_clearance := _body_collision_radius() + PLAYER_FOOT_RADIUS
+	var next_dist := next_foot.distance_to(player_foot)
+	if next_dist >= min_clearance or next_dist >= current_foot.distance_to(player_foot):
+		return next_position
+	var away := next_foot - player_foot
+	if away.length_squared() < 0.001:
+		away = current_foot - player_foot
+	if away.length_squared() < 0.001:
+		return position
+	var resolved_foot := player_foot + away.normalized() * min_clearance
+	var resolved_position := position + (resolved_foot - current_foot)
+	return position if _inside_wall(resolved_position) else resolved_position
 
 func _choose_wall_detour() -> void:
 	var speed := maxf(desired_velocity.length(), _param("speed_min"))
@@ -599,13 +637,28 @@ func _same_tour_group(other: Node) -> bool:
 	var their_guide: Node = other if other.is_tour_guide else other.group_guide
 	return is_instance_valid(my_guide) and my_guide == their_guide
 
+func _build_body_collider() -> void:
+	if body_collider != null:
+		return
+	body_collider = StaticBody2D.new()
+	body_collider.name = "BodyCollider"
+	body_collider.position = Vector2(0.0, BODY_FOOT_OFFSET)
+	body_collider.collision_layer = 1
+	body_collider.collision_mask = 0
+	var collision := CollisionShape2D.new()
+	var shape := CircleShape2D.new()
+	shape.radius = _body_collision_radius()
+	collision.shape = shape
+	body_collider.add_child(collision)
+	add_child(body_collider)
+
 func _build_line_barrier() -> void:
 	line_barrier = StaticBody2D.new()
 	line_barrier.collision_layer = 1
 	line_barrier.collision_mask = 0
 	var collision := CollisionShape2D.new()
 	line_barrier_shape = RectangleShape2D.new()
-	line_barrier_shape.size = Vector2(44.0, 32.0)
+	line_barrier_shape.size = Vector2(44.0, 28.0)
 	collision.shape = line_barrier_shape
 	line_barrier.add_child(collision)
 	add_child(line_barrier)
@@ -614,10 +667,12 @@ func _update_line_barrier() -> void:
 	if not is_instance_valid(previous_group_member):
 		line_barrier.collision_layer = 0
 		return
-	var link := to_local(previous_group_member.global_position)
-	line_barrier.position = link * 0.5
+	var foot_anchor := Vector2(0.0, BODY_FOOT_OFFSET)
+	var prev_foot := to_local(previous_group_member.global_position) + foot_anchor
+	var link := prev_foot - foot_anchor
+	line_barrier.position = foot_anchor + link * 0.5
 	line_barrier.rotation = link.angle()
-	line_barrier_shape.size.x = maxf(link.length() + 8.0, 32.0)
+	line_barrier_shape.size.x = maxf(link.length() + 8.0, 28.0)
 
 func _param(key: String) -> float:
 	return float(type_params.get(key, params[key]))
@@ -625,7 +680,11 @@ func _param(key: String) -> float:
 func _check_kid_collision() -> void:
 	if collision_cooldown > 0.0:
 		return
-	if global_position.distance_to(player.global_position) <= float(type_params.collision_radius):
+	var hit_distance := minf(
+		global_position.distance_to(player.global_position),
+		_foot_position().distance_to(player.global_position)
+	)
+	if hit_distance <= float(type_params.collision_radius):
 		player.apply_knockback(global_position, float(type_params.knockback_speed), float(type_params.knockback_duration))
 		collision_cooldown = float(type_params.knockback_cooldown)
 

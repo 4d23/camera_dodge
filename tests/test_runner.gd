@@ -1,6 +1,8 @@
 extends SceneTree
 
 const MAIN_SCENE := preload("res://main.tscn")
+const MENU_SCENE := preload("res://menu.tscn")
+const STAGE_CATALOG := preload("res://scripts/stage_catalog.gd")
 const TOURIST_SCRIPT := preload("res://scripts/tourist.gd")
 const PLAYER_SCRIPT := preload("res://scripts/player.gd")
 
@@ -12,11 +14,15 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var suite_temp_save := "user://_test_stage_progress.json"
+	STAGE_CATALOG.save_path_override = suite_temp_save
+	STAGE_CATALOG.reset_progress()
 	game_params = JSON.parse_string(FileAccess.get_file_as_string("res://config/game_params.json"))
 	await _test_tourist_archetypes()
 	await _test_travel_and_photo_cycle()
 	await _test_camera_exposure_fairness()
 	await _test_separation()
+	await _test_tourist_body_collision()
 	await _test_elderly_follow_guide()
 	await _test_seeded_crowd_is_reproducible()
 	await _test_density_controls_crowd_size()
@@ -32,6 +38,10 @@ func _run() -> void:
 	await _test_player_poses()
 	await _test_tourist_poses()
 	await _test_editorial_scene_and_hud()
+	await _test_stage_menu_and_progression()
+	await _test_collection_gallery()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(suite_temp_save))
+	STAGE_CATALOG.save_path_override = ""
 	if failures == 0:
 		print("PASS: %d assertions" % assertions)
 		quit(0)
@@ -207,6 +217,60 @@ func _test_separation() -> void:
 	first.queue_free()
 	second.queue_free()
 	player.queue_free()
+	await process_frame
+
+func _test_tourist_body_collision() -> void:
+	print("Player-tourist body collision across all archetypes")
+	var archetypes := [
+		["regular", game_params.tourist_types.regular, false],
+		["influencer", game_params.tourist_types.influencer, false],
+		["kid", game_params.tourist_types.kid, false],
+		["elderly", game_params.tourist_types.elderly, true],
+	]
+	for entry in archetypes:
+		var arch_name: String = entry[0]
+		var arch_params: Dictionary = entry[1]
+		var as_guide: bool = entry[2]
+		var player := _make_player()
+		var agents: Array = []
+		var cfg := _spawn_config(player, arch_name, arch_params, agents, 77)
+		cfg.is_tour_guide = as_guide
+		var tourist := _add_tourist(cfg, Vector2(300, 300))
+		agents.append(tourist)
+		await physics_frame
+		await physics_frame
+		_expect(tourist.body_collider != null, "%s builds a solid foot StaticBody2D" % ("guide" if as_guide else arch_name))
+		# Place player to the left of the tourist's foot point and try to walk straight through.
+		var foot_pos := tourist._foot_position()
+		player.global_position = foot_pos + Vector2(-46.0, 0.0)
+		for _step in 20:
+			player.velocity = Vector2(220.0, 0.0)
+			player.move_and_slide()
+		_expect(
+			player.global_position.x < foot_pos.x - 10.0,
+			"player cannot walk through %s tourist" % ("tour guide" if as_guide else arch_name)
+		)
+		tourist.queue_free()
+		player.queue_free()
+		await process_frame
+
+	# Also verify a walking non-kid tourist does not step onto a stationary player.
+	var still_player := _make_player()
+	still_player.global_position = Vector2(360, 316)
+	var walkers: Array = []
+	var walker := _add_tourist(_spawn_config(still_player, "regular", game_params.tourist_types.regular, walkers, 88), Vector2(300, 300))
+	walkers.append(walker)
+	walker.desired_velocity = Vector2(60.0, 0.0)
+	walker.velocity = Vector2(60.0, 0.0)
+	for _step in 30:
+		walker._move_with_current_velocity(0.05)
+	var min_clearance := walker._body_collision_radius() + CameraTourist.PLAYER_FOOT_RADIUS
+	_expect(
+		walker._foot_position().distance_to(still_player.global_position) >= min_clearance - 0.5,
+		"walking tourist yields/slides instead of overlapping a stationary player"
+	)
+	walker.queue_free()
+	still_player.queue_free()
 	await process_frame
 
 func _test_elderly_follow_guide() -> void:
@@ -649,6 +713,196 @@ func _test_editorial_scene_and_hud() -> void:
 	var l1_stairs: MuseumLocationMarker = game.get_node("Level1/Markers/Stairs")
 	_expect(l0_stairs.is_stairs_going_up() and not l1_stairs.is_stairs_going_up(), "level 0 stairs ascend upward while level 1 stairs descend downward")
 	game.queue_free()
+	await process_frame
+
+func _test_stage_menu_and_progression() -> void:
+	print("World globe stage menu and sequential destination unlocking")
+	var temp_save := "user://_test_stage_progress.json"
+	STAGE_CATALOG.save_path_override = temp_save
+	STAGE_CATALOG.reset_progress()
+	STAGE_CATALOG.selected_stage_id = ""
+
+	var menu := MENU_SCENE.instantiate()
+	get_root().add_child(menu)
+	await process_frame
+	_expect(menu.globe_view != null and menu.globe_view.earth_mesh_instance != null, "stage menu renders the 3D rotatable Earth globe")
+	_expect(menu.city_tab_buttons.size() == 3 and menu.dossier_card != null and menu.enter_button != null, "stage menu renders 3 city tabs and the museum dossier card")
+	var preview := menu.dossier_card.find_child("ArtworkPreview", true, false) as TextureRect
+	var desc_lbl := menu.dossier_card.find_child("StageDescription", true, false) as Label
+	_expect(preview != null and preview.clip_contents and preview.size.x <= 220.0 and preview.size.y <= 170.0, "dossier artwork preview fits and clips inside its gilt frame")
+	_expect(desc_lbl != null and desc_lbl.size.x <= menu.dossier_card.size.x - 40.0, "dossier description wraps cleanly within card bounds")
+
+	var before_basis: Basis = menu.globe_view.earth_mesh_instance.transform.basis
+	menu.globe_view.rotate_by(0.5, -0.1)
+	_expect(not menu.globe_view.earth_mesh_instance.transform.basis.is_equal_approx(before_basis), "dragging/rotating the 3D globe updates the Earth sphere orientation")
+
+	_expect(not menu.enter_button.disabled, "Stage I (Paris · Louvre) is unlocked initially")
+	menu.select_destination(1)
+	await process_frame
+	_expect(menu.enter_button.disabled and not menu.start_stage(1), "locked Stage II (Los Angeles) cannot be launched before completing Stage I")
+	menu.queue_free()
+	await process_frame
+
+	# Launch Stage I (Paris · Musée du Louvre, 2 floors, 10 masterpieces) and verify sequential unlock.
+	STAGE_CATALOG.selected_stage_id = "stage_1"
+	var stage1 := MAIN_SCENE.instantiate()
+	get_root().add_child(stage1)
+	await process_frame
+	stage1.set_process(false)
+	stage1.player.set_physics_process(false)
+	for tourist in stage1.crowd_nodes:
+		tourist.set_physics_process(false)
+	_expect(stage1.current_floor == 0 and stage1.attractions.size() == 10 and stage1.get_node("Level0").theme_id == "louvre", "Stage I loads Paris Louvre theme with 2 floors and 10 masterpieces")
+	_expect(stage1.menu_button != null and stage1.menu_button.focus_mode == Control.FOCUS_NONE, "in-game HUD has a Menu button that cannot steal Space-dash focus")
+	stage1.visited_attractions.fill(true)
+	stage1.player.position = stage1.exit_position
+	stage1._check_level_transitions()
+	_expect(stage1.game_over and STAGE_CATALOG.is_stage_unlocked(1) and not STAGE_CATALOG.is_stage_unlocked(2), "completing Paris unlocks Los Angeles while New York remains locked")
+	stage1.queue_free()
+	await process_frame
+
+	# Launch Stage II (Los Angeles · LA Modern Art Museum, 1 floor, 6 installations).
+	STAGE_CATALOG.selected_stage_id = "stage_2"
+	var stage2 := MAIN_SCENE.instantiate()
+	get_root().add_child(stage2)
+	await process_frame
+	stage2.set_process(false)
+	stage2.player.set_physics_process(false)
+	for tourist in stage2.crowd_nodes:
+		tourist.set_physics_process(false)
+	_expect(stage2.current_floor == 0 and stage2.attractions.size() == 6 and stage2.get_node("Level0").theme_id == "la_modern", "Stage II loads LA Modern Art theme with 6 contemporary installations")
+	stage2.player.position = stage2.stairs_position
+	stage2._check_level_transitions()
+	_expect(stage2.current_floor == 0, "stairs are closed during single-floor Los Angeles stage")
+	var la_art_node: MuseumArtwork = stage2.attractions[0].node
+	stage2._complete_artwork_visit(0, la_art_node)
+	_expect(STAGE_CATALOG.is_discovered("SUNSET COLOR FIELD"), "visiting an LA installation records it in the world archive")
+	stage2.player.position = stage2.exit_position
+	stage2._check_level_transitions()
+	_expect(stage2.game_over and STAGE_CATALOG.is_stage_unlocked(2), "completing Los Angeles unlocks New York (Natural History Museum)")
+	stage2.queue_free()
+	await process_frame
+
+	# Launch Stage III (New York · Natural History Museum, 1 floor, 6 specimens & dioramas).
+	STAGE_CATALOG.selected_stage_id = "stage_3"
+	var stage3 := MAIN_SCENE.instantiate()
+	get_root().add_child(stage3)
+	await process_frame
+	stage3.set_process(false)
+	stage3.player.set_physics_process(false)
+	for tourist in stage3.crowd_nodes:
+		tourist.set_physics_process(false)
+	var has_trex := false
+	for attr in stage3.attractions:
+		if String(attr.name) == "TYRANNOSAURUS REX":
+			has_trex = true
+	_expect(stage3.attractions.size() == 6 and stage3.get_node("Level0").theme_id == "ny_natural_history" and has_trex, "Stage III loads New York Natural History theme with T. rex centerpiece")
+	stage3.queue_free()
+	await process_frame
+
+	# Verify Reset Progress on StageMenu locks Stages II & III again.
+	var unlocked_menu := MENU_SCENE.instantiate()
+	get_root().add_child(unlocked_menu)
+	await process_frame
+	unlocked_menu.select_destination(2)
+	await process_frame
+	_expect(not unlocked_menu.enter_button.disabled, "Stage III Enter Museum button is enabled on the dossier card after unlocking")
+	unlocked_menu._on_reset_pressed()
+	await process_frame
+	unlocked_menu.select_destination(1)
+	await process_frame
+	_expect(unlocked_menu.enter_button.disabled and not STAGE_CATALOG.is_stage_unlocked(1) and not STAGE_CATALOG.is_stage_unlocked(2), "Reset Progress re-locks Los Angeles and New York")
+	unlocked_menu.queue_free()
+	await process_frame
+	STAGE_CATALOG.selected_stage_id = ""
+
+func _test_collection_gallery() -> void:
+	print("Collection gallery (27 world exhibits and museum spots)")
+	STAGE_CATALOG.reset_progress()
+	STAGE_CATALOG.selected_stage_id = ""
+	_expect(
+		STAGE_CATALOG.gallery_entries("all").size() == 27
+		and STAGE_CATALOG.gallery_entries("louvre").size() == 10
+		and STAGE_CATALOG.gallery_entries("la_modern").size() == 6
+		and STAGE_CATALOG.gallery_entries("ny_natural_history").size() == 6
+		and STAGE_CATALOG.gallery_entries("spot").size() == 5,
+		"gallery catalog lists 10 Paris, 6 LA, 6 NY exhibits, and 5 museum spots (27 total)"
+	)
+	_expect(STAGE_CATALOG.discovered_count() == 0, "all gallery entries begin undiscovered")
+
+	# Simulate visiting an artwork and several museum spots during gameplay.
+	var game := MAIN_SCENE.instantiate()
+	get_root().add_child(game)
+	await process_frame
+	game.set_process(false)
+	game.player.set_physics_process(false)
+	for tourist in game.crowd_nodes:
+		tourist.set_physics_process(false)
+
+	var first_art_name := String(game.attractions[0].name)
+	var first_art_node: MuseumArtwork = game.attractions[0].node
+	game._complete_artwork_visit(0, first_art_node)
+	_expect(STAGE_CATALOG.is_discovered(first_art_name), "visiting an artwork records it in the collection gallery")
+
+	var desk: MuseumWall = game.get_node("Level0/Walls/RegistrationDesk")
+	game.player.global_position = desk.global_position
+	game._check_map_pickup()
+	_expect(STAGE_CATALOG.is_discovered("SPOT_REGISTRATION_DESK"), "visiting the Reception Desk records that spot")
+
+	var kiosk: MuseumWall = game.get_node("Level0/Walls/InformationKiosk")
+	game.player.global_position = kiosk.global_position
+	game._check_map_pickup()
+	_expect(STAGE_CATALOG.is_discovered("SPOT_INFO_KIOSK"), "visiting the Information Kiosk records that spot even after map pickup")
+
+	game.player.global_position = game.water_shop.world_rect().get_center() + Vector2(0, game.water_shop.world_rect().size.y * 0.5 + 10.0)
+	game._update_shops(float(game.game_params.shop.water_purchase_duration) + 0.05)
+	_expect(STAGE_CATALOG.is_discovered("SPOT_WATER_CART"), "buying water records the Water Cart spot")
+
+	game._switch_floor()
+	await process_frame
+	for tourist in game.crowd_nodes:
+		tourist.set_physics_process(false)
+	_expect(STAGE_CATALOG.is_discovered("SPOT_GRAND_STAIRCASE"), "climbing the stairs records the Grand Marble Staircase spot")
+	game.queue_free()
+	await process_frame
+
+	# Inspect the Collection Gallery UI inside StageMenu.
+	var menu := MENU_SCENE.instantiate()
+	get_root().add_child(menu)
+	await process_frame
+	menu.show_gallery("all")
+	await process_frame
+	_expect(menu.view_mode == "gallery" and menu.gallery_tiles.size() == 27, "Collection Gallery view renders all 27 archive tiles")
+
+	# Index 0 (CODE OF HAMMURABI) was visited; index 1 (THE SEATED SCRIBE) was not.
+	menu.select_gallery_entry(0)
+	await process_frame
+	var visited_title := menu.detail_panel.find_child("DetailTitle", true, false) as Label
+	var visited_tex := menu.detail_panel.find_child("DetailTexture", true, false) as TextureRect
+	_expect(visited_title != null and visited_title.text == "Code of Hammurabi" and visited_tex != null, "selecting a visited artwork unveils its framed plate and title")
+
+	menu.select_gallery_entry(1)
+	await process_frame
+	var unvisited_title := menu.detail_panel.find_child("DetailTitle", true, false) as Label
+	var unvisited_tex: Node = menu.detail_panel.find_child("DetailTexture", true, false)
+	_expect(unvisited_title != null and unvisited_title.text.begins_with("Undiscovered") and unvisited_tex == null, "unvisited entries remain veiled with discovery hints instead of spoilers")
+
+	menu.set_gallery_filter("la_modern")
+	await process_frame
+	_expect(menu.gallery_tiles.size() == 6, "LA Modern filter narrows the grid to the 6 contemporary installations")
+
+	menu.set_gallery_filter("ny_natural_history")
+	await process_frame
+	_expect(menu.gallery_tiles.size() == 6, "NY Natural History filter narrows the grid to the 6 specimens and dioramas")
+
+	menu.set_gallery_filter("spot")
+	await process_frame
+	_expect(menu.gallery_tiles.size() == 5, "spot filter narrows the grid to the 5 museum spots")
+
+	menu._on_reset_pressed()
+	await process_frame
+	_expect(STAGE_CATALOG.discovered_count() == 0, "Reset Progress clears recorded gallery discoveries")
+	menu.queue_free()
 	await process_frame
 
 func _respawn_and_capture(game: Node2D) -> Array:

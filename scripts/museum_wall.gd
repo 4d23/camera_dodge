@@ -26,6 +26,8 @@ const COLUMN_TEXTURE := preload("res://assets/scene/props/column.png")
 		visual_height = maxf(value, 0.0)
 		queue_redraw()
 
+var theme_id := "louvre"
+
 func _ready() -> void:
 	z_as_relative = false
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -91,6 +93,34 @@ func _draw_gallery_wall(rect: Rect2, height: float) -> void:
 
 	var raised_rect := Rect2(rect.position - Vector2(0.0, height), rect.size)
 	var front_rect := Rect2(Vector2(rect.position.x, raised_rect.end.y), Vector2(rect.size.x, height))
+
+	if theme_id == "la_modern":
+		# Crisp gallery-white contemporary walls with a dark charcoal shadow-gap baseboard.
+		draw_rect(front_rect, Color("#ECEFED"), true)
+		var gap_h := minf(5.0, height * 0.2)
+		draw_rect(Rect2(Vector2(front_rect.position.x, front_rect.end.y - gap_h), Vector2(front_rect.size.x, gap_h)), Color("#363B42"), true)
+		draw_line(front_rect.position, Vector2(front_rect.position.x, front_rect.end.y), Color("#B8BFC6"), 1.2)
+		draw_line(Vector2(front_rect.end.x, front_rect.position.y), front_rect.end, Color("#B8BFC6"), 1.2)
+		draw_rect(raised_rect, Color("#F9F9F7"), true)
+		draw_rect(raised_rect, Color("#AEB6BE"), false, 1.4)
+		return
+
+	if theme_id == "ny_natural_history":
+		# Classic Natural History walls with warm plaster top and dark walnut wainscoting.
+		draw_rect(front_rect, Color("#E0D6C3"), true)
+		var dado_h := minf(height * 0.58, 26.0)
+		var dado_rect := Rect2(Vector2(front_rect.position.x, front_rect.end.y - dado_h), Vector2(front_rect.size.x, dado_h))
+		draw_rect(dado_rect, Color("#6D4D35"), true)
+		draw_line(dado_rect.position, Vector2(dado_rect.end.x, dado_rect.position.y), Color("#B69758"), 1.5)
+		draw_line(Vector2(front_rect.position.x, front_rect.end.y), front_rect.end, Color("#3E2A1C"), 2.2)
+		draw_line(front_rect.position, Vector2(front_rect.position.x, front_rect.end.y), Color("#7D634A"), 1.2)
+		draw_line(Vector2(front_rect.end.x, front_rect.position.y), front_rect.end, Color("#7D634A"), 1.2)
+		draw_rect(raised_rect, Color("#E7DEC9"), true)
+		draw_rect(raised_rect, Color("#7B6046"), false, 1.6)
+		if raised_rect.size.x > 14.0 and raised_rect.size.y > 14.0:
+			draw_rect(raised_rect.grow(-4.5), Color("#F3ECDC"), true)
+			draw_rect(raised_rect.grow(-4.5), Color("#B59D79"), false, 1.1)
+		return
 
 	# Front gallery plaster face (muted pale sage-stone) with cornice and limestone baseboard.
 	draw_rect(front_rect, Color("#CBD1C3"), true)

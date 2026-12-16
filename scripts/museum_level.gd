@@ -13,6 +13,25 @@ const EAST_WING := Rect2(1492, 110, 828, 1580)
 		floor_number = value
 		queue_redraw()
 
+var theme_id := "louvre"
+
+func set_theme(new_theme: String) -> void:
+	theme_id = new_theme
+	for wall in get_node("Walls").get_children():
+		if "theme_id" in wall:
+			wall.theme_id = new_theme
+			wall.queue_redraw()
+	for artwork in get_node("Artworks").get_children():
+		if "theme_id" in artwork:
+			artwork.theme_id = new_theme
+			artwork.queue_redraw()
+	if has_node("Markers"):
+		for marker in get_node("Markers").get_children():
+			if "theme_id" in marker:
+				marker.theme_id = new_theme
+				marker.queue_redraw()
+	queue_redraw()
+
 func set_active(value: bool) -> void:
 	visible = value
 	process_mode = Node.PROCESS_MODE_INHERIT if value else Node.PROCESS_MODE_DISABLED
@@ -32,6 +51,13 @@ func artwork_nodes() -> Array[MuseumArtwork]:
 	return result
 
 func _draw() -> void:
+	if theme_id == "la_modern":
+		_draw_la_modern_floor()
+		return
+	if theme_id == "ny_natural_history":
+		_draw_ny_history_floor()
+		return
+
 	# Exterior architectural surround and continuous threshold stone base.
 	draw_rect(WORLD_RECT, Color("#DDD5C5"))
 	draw_rect(FLOOR_RECT, Color("#EAE3D4"))
@@ -124,3 +150,98 @@ func _draw_parquet_wing(wing: Rect2) -> void:
 	# Classic parquet border strip around the room.
 	draw_rect(inset.grow(4.0), Color(0.66, 0.58, 0.47, 0.34), false, 1.5)
 	draw_rect(inset, Color(0.76, 0.69, 0.58, 0.25), false, 1.0)
+
+func _draw_la_modern_floor() -> void:
+	draw_rect(WORLD_RECT, Color("#CFD4D8"))
+	draw_rect(FLOOR_RECT, Color("#E3E6E8"))
+	# Smooth polished architectural concrete in West & Central galleries.
+	_draw_concrete_wing(WEST_WING, Color("#E6E9EB"), 200.0)
+	_draw_concrete_wing(CENTRAL_HALL, Color("#E1E5E8"), 200.0)
+	# Warm California white-oak wide-plank gallery in East wing.
+	_draw_oak_plank_wing(EAST_WING)
+	for threshold_x in [690.0, 1460.0]:
+		var strip := Rect2(threshold_x, FLOOR_RECT.position.y, 32.0, FLOOR_RECT.size.y)
+		draw_rect(strip, Color("#D5D9DD"))
+		draw_line(strip.position, Vector2(strip.position.x, strip.end.y), Color(0.45, 0.49, 0.53, 0.45), 1.4)
+		draw_line(Vector2(strip.end.x, strip.position.y), strip.end, Color(0.45, 0.49, 0.53, 0.45), 1.4)
+
+func _draw_concrete_wing(wing: Rect2, base_color: Color, slab_size: float) -> void:
+	draw_rect(wing, base_color)
+	var alt := base_color.darkened(0.015)
+	var cols := ceili(wing.size.x / slab_size)
+	var rows := ceili(wing.size.y / slab_size)
+	for col in cols:
+		for row in rows:
+			if (col * 3 + row) % 2 == 1:
+				var cell := Rect2(wing.position + Vector2(col * slab_size, row * slab_size), Vector2(slab_size, slab_size)).intersection(wing)
+				draw_rect(cell, alt)
+	var joint := Color(0.56, 0.60, 0.64, 0.32)
+	var x := wing.position.x + slab_size
+	while x < wing.end.x - 1.0:
+		draw_line(Vector2(x, wing.position.y), Vector2(x, wing.end.y), joint, 1.2)
+		x += slab_size
+	var y := wing.position.y + slab_size
+	while y < wing.end.y - 1.0:
+		draw_line(Vector2(wing.position.x, y), Vector2(wing.end.x, y), joint, 1.2)
+		y += slab_size
+	# Subtle California skylight sunbeam patches.
+	for beam_y in [260.0, 860.0, 1380.0]:
+		var b0 := Vector2(wing.position.x + 50.0, beam_y)
+		var poly := PackedVector2Array([
+			b0,
+			b0 + Vector2(180.0, 0.0),
+			b0 + Vector2(250.0, 130.0),
+			b0 + Vector2(70.0, 130.0),
+		])
+		draw_colored_polygon(poly, Color(1.0, 0.99, 0.95, 0.22))
+
+func _draw_oak_plank_wing(wing: Rect2) -> void:
+	var base := Color("#E5D5B7")
+	draw_rect(wing, base)
+	var plank_h := 26.0
+	var rows := int(wing.size.y / plank_h)
+	for row in rows:
+		var y := wing.position.y + row * plank_h
+		if row % 2 == 0:
+			draw_rect(Rect2(wing.position.x, y, wing.size.x, plank_h), Color("#EADBC0"))
+		draw_line(Vector2(wing.position.x, y), Vector2(wing.end.x, y), Color(0.68, 0.57, 0.43, 0.26), 1.0)
+	draw_rect(wing.grow(-12.0), Color(0.56, 0.48, 0.37, 0.30), false, 1.5)
+
+func _draw_ny_history_floor() -> void:
+	draw_rect(WORLD_RECT, Color("#C9BDA8"))
+	draw_rect(FLOOR_RECT, Color("#E7DFCE"))
+	_draw_terrazzo_wing(WEST_WING, Color("#ECE5D5"), 180.0)
+	_draw_terrazzo_wing(CENTRAL_HALL, Color("#E8E0CE"), 180.0)
+	_draw_terrazzo_wing(EAST_WING, Color("#EFE8D8"), 180.0)
+	for threshold_x in [690.0, 1460.0]:
+		var strip := Rect2(threshold_x, FLOOR_RECT.position.y, 32.0, FLOOR_RECT.size.y)
+		draw_rect(strip, Color("#D6CBB7"))
+		draw_line(strip.position, Vector2(strip.position.x, strip.end.y), Color("#A68B52"), 1.6)
+		draw_line(Vector2(strip.end.x, strip.position.y), strip.end, Color("#A68B52"), 1.6)
+
+func _draw_terrazzo_wing(wing: Rect2, base_color: Color, bay_size: float) -> void:
+	draw_rect(wing, base_color)
+	# Subtle mineral aggregate terrazzo flecks (deterministic pattern).
+	var fleck_colors := [Color(0.63, 0.67, 0.58, 0.32), Color(0.74, 0.58, 0.48, 0.28), Color(0.58, 0.53, 0.45, 0.26)]
+	var fx := wing.position.x + 28.0
+	var idx := 0
+	while fx < wing.end.x - 20.0:
+		var fy := wing.position.y + 24.0
+		while fy < wing.end.y - 20.0:
+			var jx := fmod(float((idx * 37) % 29), 24.0) - 12.0
+			var jy := fmod(float((idx * 53) % 31), 24.0) - 12.0
+			draw_circle(Vector2(fx + jx, fy + jy), 1.7, fleck_colors[idx % 3])
+			fy += 56.0
+			idx += 1
+		fx += 56.0
+	# Warm antique-brass terrazzo divider grid strips.
+	var brass := Color(0.70, 0.58, 0.34, 0.42)
+	var x := wing.position.x + bay_size
+	while x < wing.end.x - 1.0:
+		draw_line(Vector2(x, wing.position.y), Vector2(x, wing.end.y), brass, 1.4)
+		x += bay_size
+	var y := wing.position.y + bay_size
+	while y < wing.end.y - 1.0:
+		draw_line(Vector2(wing.position.x, y), Vector2(wing.end.x, y), brass, 1.4)
+		y += bay_size
+	draw_rect(wing.grow(-12.0), Color("#A88D54"), false, 1.6)

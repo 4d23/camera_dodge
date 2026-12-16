@@ -24,6 +24,7 @@ const ARTWORK_Z_INDEX := 2
 var visited := false
 var view_progress := 0.0
 var seconds_remaining := 0.0
+var theme_id := "louvre"
 
 func _ready() -> void:
 	z_as_relative = false
@@ -81,16 +82,28 @@ func _draw() -> void:
 	var rug_center := Vector2(0.0, 92.0)
 	if not rug_poly.is_empty():
 		rug_center = _draw_viewing_rug(rug_poly)
-		_draw_velvet_stanchions(rug_center)
+		if theme_id != "la_modern":
+			_draw_velvet_stanchions(rug_center)
 
 	# Soft contact shadow behind the frame.
 	draw_rect(Rect2(ART_FRAME.position + Vector2(2.5, 4.0), ART_FRAME.size), Color(0.20, 0.17, 0.14, 0.18), true)
 
-	# Gilt-bronze & walnut museum frame with linen mat.
-	draw_rect(ART_FRAME, Color("#5A4730"), true)
-	draw_rect(ART_FRAME.grow(-1.8), Color("#C2A262") if visited else Color("#B39356"), true)
-	draw_rect(ART_FRAME.grow(-4.5), Color("#7A6136"), true)
-	draw_rect(ART_FRAME.grow(-6.0), Color("#F2ECE0"), true)
+	if theme_id == "la_modern":
+		# Contemporary shadow-box float frame.
+		draw_rect(ART_FRAME, Color("#2A2E35"), true)
+		draw_rect(ART_FRAME.grow(-2.5), Color("#FAFAFA"), true)
+	elif theme_id == "ny_natural_history":
+		# Dark walnut & brass specimen vitrine frame.
+		draw_rect(ART_FRAME, Color("#493220"), true)
+		draw_rect(ART_FRAME.grow(-2.2), Color("#B89655"), true)
+		draw_rect(ART_FRAME.grow(-4.5), Color("#5E412B"), true)
+		draw_rect(ART_FRAME.grow(-6.0), Color("#EFE7D6"), true)
+	else:
+		# Gilt-bronze & walnut museum frame with linen mat.
+		draw_rect(ART_FRAME, Color("#5A4730"), true)
+		draw_rect(ART_FRAME.grow(-1.8), Color("#C2A262") if visited else Color("#B39356"), true)
+		draw_rect(ART_FRAME.grow(-4.5), Color("#7A6136"), true)
+		draw_rect(ART_FRAME.grow(-6.0), Color("#F2ECE0"), true)
 
 	if artwork_texture:
 		draw_texture_rect(artwork_texture, ART_IMAGE, false)
@@ -158,6 +171,29 @@ func _draw_viewing_rug(poly: PackedVector2Array) -> Vector2:
 		var offset := p - center
 		inner_poly.append(center + offset * Vector2(0.89, 0.82))
 		core_poly.append(center + offset * Vector2(0.80, 0.68))
+
+	if theme_id == "la_modern":
+		# Minimalist contemporary floor-tape viewing zone on polished concrete.
+		draw_colored_polygon(poly, Color("#D6DCE0") if not visited else Color("#CBD8D3"))
+		var tape_outer := poly.duplicate()
+		tape_outer.append(poly[0])
+		draw_polyline(tape_outer, Color("#343941") if not visited else Color("#3E6B56"), 2.2)
+		var tape_inner := inner_poly.duplicate()
+		tape_inner.append(inner_poly[0])
+		draw_polyline(tape_inner, Color(0.30, 0.34, 0.39, 0.35), 1.0)
+		return center
+
+	if theme_id == "ny_natural_history":
+		# Olive-sage natural history specimen viewing mat with brass border.
+		draw_colored_polygon(shadow_poly, Color(0.24, 0.20, 0.16, 0.15))
+		draw_colored_polygon(poly, Color("#5D6C57") if not visited else Color("#4C6653"))
+		var ny_outer := poly.duplicate()
+		ny_outer.append(poly[0])
+		draw_polyline(ny_outer, Color("#3E493A"), 1.6)
+		var ny_inner := inner_poly.duplicate()
+		ny_inner.append(inner_poly[0])
+		draw_polyline(ny_inner, Color("#C9AA68"), 1.4)
+		return center
 
 	draw_colored_polygon(shadow_poly, Color(0.24, 0.20, 0.16, 0.15))
 	draw_colored_polygon(poly, Color("#7A3F4B") if not visited else Color("#6B4650"))

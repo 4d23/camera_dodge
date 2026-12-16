@@ -4,8 +4,12 @@ const TOURIST_SCRIPT := preload("res://scripts/tourist.gd")
 const IMPACT_BURST_SCRIPT := preload("res://scripts/impact_burst.gd")
 const SANITY_VIGNETTE_SCRIPT := preload("res://scripts/sanity_vignette.gd")
 const HAIRLINE_BAR_SCRIPT := preload("res://scripts/hairline_bar.gd")
+const LOCATION_MARKER_SCRIPT := preload("res://scripts/location_marker.gd")
+const ARTWORK_SCRIPT := preload("res://scripts/artwork.gd")
+const MENU_SCENE_PATH := "res://menu.tscn"
 const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
 const SERIF_ITALIC_FONT := preload("res://assets/fonts/LibreBaskerville-Italic.ttf")
+const STAGE_CATALOG := preload("res://scripts/stage_catalog.gd")
 const BROCHURE_TEXTURE := preload(
 	"res://assets/scene_reference/museum-trifold-brochure-template-design.png"
 )
@@ -101,7 +105,12 @@ var start_position := Vector2.ZERO
 # on the first spawn and the player's arrival point after taking the stairs.
 var crowd_safe_position := Vector2.ZERO
 var exit_position := Vector2.ZERO
+var exit_floor := 0
 var stairs_position := Vector2.ZERO
+var active_stage: Dictionary = {}
+var allowed_floors: Array[int] = [0, 1]
+var newly_unlocked_stage: Dictionary = {}
+var menu_button: Button
 var attractions: Array[Dictionary] = []
 var game_params: Dictionary = {}
 
@@ -193,11 +202,30 @@ func _load_game_params() -> bool:
 	if not parsed is Dictionary:
 		push_error("game_params.json must contain a JSON object")
 		return false
-	game_params = parsed
+	game_params = (parsed as Dictionary).duplicate(true)
+	_apply_stage_overrides()
 	if not _validate_game_params():
 		return false
 	_apply_game_params()
 	return true
+
+func _apply_stage_overrides() -> void:
+	active_stage = STAGE_CATALOG.get_stage(STAGE_CATALOG.selected_stage_id)
+	allowed_floors = [0, 1]
+	current_floor = 0
+	exit_floor = 0
+	if active_stage.is_empty():
+		return
+	allowed_floors.clear()
+	for f in active_stage.get("allowed_floors", [0, 1]):
+		allowed_floors.append(int(f))
+	current_floor = int(active_stage.get("start_floor", 0))
+	var density_mult := float(active_stage.get("density_multiplier", 1.0))
+	game_params.crowd.tourists_per_100k_pixels = float(game_params.crowd.tourists_per_100k_pixels) * density_mult
+	if active_stage.has("type_weights") and active_stage.type_weights is Dictionary:
+		game_params.crowd.type_weights = (active_stage.type_weights as Dictionary).duplicate()
+	if active_stage.has("starting_coins"):
+		game_params.shop.starting_coins = int(active_stage.starting_coins)
 
 func _validate_game_params() -> bool:
 	for section_name: String in REQUIRED_CONFIG_KEYS:
@@ -249,10 +277,41 @@ func _apply_game_params() -> void:
 	exit_exclusion_radius = float(crowd.exit_exclusion_radius)
 
 func _load_scene_layout() -> void:
-	start_position = $Level0/Markers/Entrance.global_position
-	exit_position = $Level0/Markers/Exit.global_position
-	stairs_position = $Level0/Markers/Stairs.global_position
+	var l0_stairs := $Level0/Markers/Stairs as Node2D
+	var l1_stairs := $Level1/Markers/Stairs as Node2D
+	var can_use_stairs := allowed_floors.size() > 1
+	l0_stairs.visible = can_use_stairs
+
+	var stage_theme := String(active_stage.get("theme_id", "louvre"))
+	_apply_custom_stage_exhibits()
+	$Level0.set_theme(stage_theme)
+	$Level1.set_theme(stage_theme)
+
+	if current_floor == 1 and not allowed_floors.has(0):
+		# Upper-floor stage: arrive just north of the Level 1 stairwell and exit via the East Portal.
+		start_position = l1_stairs.global_position + Vector2(0.0, -90.0)
+		stairs_position = l1_stairs.global_position
+		STAGE_CATALOG.record_discovery("SPOT_GRAND_STAIRCASE")
+		if bool(active_stage.get("spawn_level1_exit", false)) and $Level1/Markers.get_node_or_null("Exit") == null:
+			var l1_exit := Node2D.new()
+			l1_exit.name = "Exit"
+			l1_exit.position = Vector2(2267.0, 900.0)
+			l1_exit.scale = Vector2(1.2, 1.2)
+			l1_exit.set_script(LOCATION_MARKER_SCRIPT)
+			l1_exit.set("marker_type", "Exit")
+			$Level1/Markers.add_child(l1_exit)
+		var exit_marker := $Level1/Markers.get_node_or_null("Exit") as Node2D
+		exit_position = exit_marker.global_position if exit_marker != null else Vector2(2267.0, 900.0)
+		exit_floor = 1
+	else:
+		start_position = $Level0/Markers/Entrance.global_position
+		exit_position = $Level0/Markers/Exit.global_position
+		stairs_position = l0_stairs.global_position
+		exit_floor = 0
+
 	for floor_index in 2:
+		if not allowed_floors.has(floor_index):
+			continue
 		var level: MuseumLevel = get_node("Level%d" % floor_index)
 		for artwork: MuseumArtwork in level.artwork_nodes():
 			attractions.append({
@@ -262,8 +321,42 @@ func _load_scene_layout() -> void:
 				"position": artwork.global_position,
 				"node": artwork,
 			})
-	$Level0.set_active(true)
-	$Level1.set_active(false)
+	$Level0.set_active(current_floor == 0)
+	$Level1.set_active(current_floor == 1)
+
+func _apply_custom_stage_exhibits() -> void:
+	var custom: Array = active_stage.get("custom_exhibits", []) if active_stage.get("custom_exhibits") is Array else []
+	if custom.is_empty():
+		return
+	var artworks_root := $Level0/Artworks as Node2D
+	var existing_nodes: Array[MuseumArtwork] = $Level0.artwork_nodes()
+	for i in custom.size():
+		var spec: Dictionary = custom[i]
+		var tex: Texture2D = load(String(spec.texture_path))
+		if i < existing_nodes.size():
+			var art := existing_nodes[i]
+			art.artwork_name = String(spec.name)
+			art.room_name = String(spec.room)
+			art.artwork_texture = tex
+		else:
+			var extra := Node2D.new()
+			extra.name = "StageExhibit_%d" % i
+			extra.position = spec.get("extra_position", Vector2(1200, 1480))
+			extra.scale = Vector2(1.25, 1.25)
+			extra.set_script(ARTWORK_SCRIPT)
+			extra.set("artwork_name", String(spec.name))
+			extra.set("room_name", String(spec.room))
+			extra.set("artwork_texture", tex)
+			var carpet := Polygon2D.new()
+			carpet.name = "Carpet"
+			carpet.polygon = PackedVector2Array([
+				Vector2(-48.0, 76.0),
+				Vector2(48.0, 76.0),
+				Vector2(48.0, 120.0),
+				Vector2(-48.0, 120.0),
+			])
+			extra.add_child(carpet)
+			artworks_root.add_child(extra)
 
 func _build_player() -> void:
 	player = CharacterBody2D.new()
@@ -331,21 +424,50 @@ func _build_ui() -> void:
 	hud_card = Panel.new()
 	hud_card.name = "HudCard"
 	hud_card.position = Vector2(18, 16)
-	hud_card.size = Vector2(364, 152)
+	hud_card.size = Vector2(424, 152)
 	hud_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_card.add_theme_stylebox_override("panel", _editorial_card_style(0.92))
 	ui_layer.add_child(hud_card)
 
 	var title := Label.new()
-	title.text = "Camera Dodging · Louvre"
+	if not active_stage.is_empty():
+		title.text = "%s · %s" % [active_stage.get("city", "World Tour"), active_stage.title]
+	else:
+		title.text = "Camera Dodging · Louvre"
 	title.position = Vector2(34, 26)
-	_style_serif_label(title, 17, Color("#22252D"))
+	title.size = Vector2(320, 24)
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_style_serif_label(title, 15, Color("#22252D"))
 	ui_layer.add_child(title)
+
+	menu_button = Button.new()
+	menu_button.name = "MenuButton"
+	menu_button.text = "← Menu"
+	menu_button.position = Vector2(362, 24)
+	menu_button.size = Vector2(64, 24)
+	menu_button.focus_mode = Control.FOCUS_NONE
+	menu_button.add_theme_font_override("font", SERIF_FONT)
+	menu_button.add_theme_font_size_override("font_size", 11)
+	menu_button.add_theme_color_override("font_color", Color("#4D463C"))
+	menu_button.add_theme_color_override("font_hover_color", Color("#7F2337"))
+	var menu_btn_style := StyleBoxFlat.new()
+	menu_btn_style.bg_color = Color(0.93, 0.90, 0.85, 0.9)
+	menu_btn_style.border_color = Color("#C4BAA9")
+	menu_btn_style.set_border_width_all(1)
+	menu_btn_style.set_corner_radius_all(3)
+	var menu_btn_hover := menu_btn_style.duplicate() as StyleBoxFlat
+	menu_btn_hover.border_color = Color("#8C3B4A")
+	menu_button.add_theme_stylebox_override("normal", menu_btn_style)
+	menu_button.add_theme_stylebox_override("hover", menu_btn_hover)
+	menu_button.add_theme_stylebox_override("pressed", menu_btn_hover)
+	menu_button.pressed.connect(return_to_menu)
+	ui_layer.add_child(menu_button)
 
 	var divider := ColorRect.new()
 	divider.color = Color("#D8D0C1")
 	divider.position = Vector2(34, 53)
-	divider.size = Vector2(332, 1)
+	divider.size = Vector2(392, 1)
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_layer.add_child(divider)
 
@@ -356,8 +478,8 @@ func _build_ui() -> void:
 	_update_art_text()
 
 	floor_label = Label.new()
-	floor_label.text = "Level 0"
-	floor_label.position = Vector2(246, 60)
+	floor_label.text = "Level %d" % current_floor
+	floor_label.position = Vector2(306, 60)
 	floor_label.size = Vector2(120, 20)
 	floor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_style_serif_label(floor_label, 13, Color("#60594E"))
@@ -378,11 +500,11 @@ func _build_ui() -> void:
 	_style_serif_label(energy_title, 12, Color("#4E483F"))
 	ui_layer.add_child(energy_title)
 
-	energy_bar = _make_hairline_bar(Vector2(96, 94), Vector2(180, 5), player.maximum_energy, Color("#5A9486"))
+	energy_bar = _make_hairline_bar(Vector2(96, 94), Vector2(236, 5), player.maximum_energy, Color("#5A9486"))
 	ui_layer.add_child(energy_bar)
 
 	energy_value_label = Label.new()
-	energy_value_label.position = Vector2(284, 86)
+	energy_value_label.position = Vector2(344, 86)
 	energy_value_label.size = Vector2(82, 18)
 	energy_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_style_serif_label(energy_value_label, 11, Color("#686155"))
@@ -394,11 +516,11 @@ func _build_ui() -> void:
 	_style_serif_label(sanity_title, 12, Color("#4E483F"))
 	ui_layer.add_child(sanity_title)
 
-	sanity_bar = _make_hairline_bar(Vector2(96, 117), Vector2(180, 5), sanity_maximum, Color("#945E7B"))
+	sanity_bar = _make_hairline_bar(Vector2(96, 117), Vector2(236, 5), sanity_maximum, Color("#945E7B"))
 	ui_layer.add_child(sanity_bar)
 
 	sanity_label = Label.new()
-	sanity_label.position = Vector2(280, 109)
+	sanity_label.position = Vector2(338, 109)
 	sanity_label.size = Vector2(34, 18)
 	_style_serif_label(sanity_label, 11, Color("#686155"))
 	sanity_label.visible = false
@@ -406,12 +528,12 @@ func _build_ui() -> void:
 
 	coin_icon = Label.new()
 	coin_icon.text = "●"
-	coin_icon.position = Vector2(326, 106)
+	coin_icon.position = Vector2(386, 106)
 	_style_serif_label(coin_icon, 15, Color("#C99E44"))
 	ui_layer.add_child(coin_icon)
 
 	coin_label = Label.new()
-	coin_label.position = Vector2(342, 109)
+	coin_label.position = Vector2(402, 109)
 	coin_label.size = Vector2(24, 18)
 	coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_style_serif_label(coin_label, 12, Color("#332F29"))
@@ -420,7 +542,7 @@ func _build_ui() -> void:
 	status_label = Label.new()
 	status_label.text = "Explore, visit art, then find the EXIT"
 	status_label.position = Vector2(34, 138)
-	status_label.size = Vector2(332, 22)
+	status_label.size = Vector2(392, 22)
 	status_label.clip_text = true
 	_style_serif_label(status_label, 11, Color("#564F45"), true)
 	ui_layer.add_child(status_label)
@@ -876,18 +998,20 @@ func _complete_artwork_visit(index: int, artwork_node: MuseumArtwork) -> void:
 	visited_attractions[index] = true
 	artwork_node.set_view_progress(0.0, 0.0)
 	artwork_node.set_visited(true)
+	STAGE_CATALOG.record_discovery(String(attractions[index].name))
 	_show_collectible(artwork_node.artwork_texture, attractions[index].name)
 	status_label.text = "%s visited!" % attractions[index].name
 	_update_art_text()
 
 func _check_level_transitions() -> void:
 	if (
-		player.position.distance_to(stairs_position) < STAIRS_INTERACTION_RADIUS
+		allowed_floors.size() > 1
+		and player.position.distance_to(stairs_position) < STAIRS_INTERACTION_RADIUS
 		and stair_cooldown <= 0.0
 	):
 		_switch_floor()
 	if (
-		current_floor == 0
+		current_floor == exit_floor
 		and player.position.distance_to(exit_position) < EXIT_INTERACTION_RADIUS
 	):
 		_complete_game()
@@ -901,6 +1025,17 @@ func _complete_game() -> void:
 	camera_warning_label.visible = false
 	if camera_warning_card != null:
 		camera_warning_card.visible = false
+	newly_unlocked_stage = {}
+	if not active_stage.is_empty():
+		var did_unlock := STAGE_CATALOG.record_stage_completion(
+			String(active_stage.id),
+			_visited_count(),
+			attractions.size(),
+			exposures
+		)
+		if did_unlock:
+			var next_id := STAGE_CATALOG.next_stage_id(String(active_stage.id))
+			newly_unlocked_stage = STAGE_CATALOG.get_stage(next_id)
 	_show_celebration_page()
 
 func _update_camera_warning_ui() -> void:
@@ -1013,10 +1148,12 @@ func _update_shops(delta: float) -> void:
 		coins -= price
 		if is_water:
 			player.restore_energy(float(game_params.shop.water_energy_restore))
+			STAGE_CATALOG.record_discovery("SPOT_WATER_CART")
 			status_label.text = "Water purchased — energy restored!"
 		else:
 			sanity = minf(sanity + float(game_params.shop.ice_cream_sanity_restore), sanity_maximum)
 			_update_sanity_ui()
+			STAGE_CATALOG.record_discovery("SPOT_ICE_CREAM_CART")
 			status_label.text = "Ice cream purchased — sanity restored!"
 		shop_purchase_progress = 0.0
 		shop_purchase_available = false
@@ -1024,21 +1161,24 @@ func _update_shops(delta: float) -> void:
 		_update_energy_ui()
 
 func _check_map_pickup() -> void:
-	if has_map:
-		return
 	for wall in _current_level().get_node("Walls").get_children():
-		var is_near_registration: bool = (
-			wall.structure_type == "registration_desk"
-			and wall.world_rect().grow(MAP_PICKUP_MARGIN).has_point(player.global_position)
-		)
-		if is_near_registration:
+		var stype := String(wall.get("structure_type"))
+		if stype != "registration_desk" and stype != "information_kiosk":
+			continue
+		if not wall.world_rect().grow(MAP_PICKUP_MARGIN).has_point(player.global_position):
+			continue
+		if stype == "registration_desk":
+			STAGE_CATALOG.record_discovery("SPOT_REGISTRATION_DESK")
+		elif stype == "information_kiosk":
+			STAGE_CATALOG.record_discovery("SPOT_INFO_KIOSK")
+		if not has_map:
 			has_map = true
 			minimap.visible = true
 			_show_collectible(BROCHURE_TEXTURE, "INFORMATION BROCHURE")
 			status_label.text = "Museum map collected!"
-			return
 
 func _switch_floor() -> void:
+	STAGE_CATALOG.record_discovery("SPOT_GRAND_STAIRCASE")
 	_current_level().set_active(false)
 	current_floor = 1 - current_floor
 	_current_level().set_active(true)
@@ -1065,9 +1205,29 @@ func _visited_count() -> int:
 			count += 1
 	return count
 
+func return_to_menu() -> void:
+	get_tree().change_scene_to_file(MENU_SCENE_PATH)
+
+func advance_to_next_stage() -> void:
+	if active_stage.is_empty():
+		return
+	var next_id := STAGE_CATALOG.next_stage_id(String(active_stage.id))
+	if next_id == "":
+		return
+	STAGE_CATALOG.selected_stage_id = next_id
+	get_tree().reload_current_scene()
+
 func _unhandled_key_input(event: InputEvent) -> void:
-	if game_over and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var key := (event as InputEventKey).keycode
+	if key == KEY_ESCAPE or (game_over and key == KEY_M):
+		return_to_menu()
+	elif game_over and key == KEY_R:
 		get_tree().reload_current_scene()
+	elif game_over and key in [KEY_N, KEY_ENTER, KEY_KP_ENTER]:
+		if not active_stage.is_empty() and STAGE_CATALOG.next_stage_id(String(active_stage.id)) != "":
+			advance_to_next_stage()
 
 func _on_photographed() -> void:
 	if game_over or player.invulnerable:
@@ -1152,8 +1312,11 @@ func _show_celebration_page() -> void:
 	page.add_child(frame)
 
 	var kicker := Label.new()
-	kicker.text = "MUSÉE DU LOUVRE  ·  CATALOGUE NOTE"
-	kicker.position = Vector2(0, 155)
+	if not active_stage.is_empty():
+		kicker.text = "MUSÉE DU LOUVRE  ·  %s — %s" % [active_stage.numeral, String(active_stage.title).to_upper()]
+	else:
+		kicker.text = "MUSÉE DU LOUVRE  ·  CATALOGUE NOTE"
+	kicker.position = Vector2(0, 145)
 	kicker.size = Vector2(view_size.x, 28)
 	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_style_serif_label(kicker, 13, Color("#8A7346"))
@@ -1161,7 +1324,7 @@ func _show_celebration_page() -> void:
 
 	var heading := Label.new()
 	heading.text = "Exhibition Visit Complete"
-	heading.position = Vector2(0, 195)
+	heading.position = Vector2(0, 185)
 	heading.size = Vector2(view_size.x, 60)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_style_serif_label(heading, 38, Color("#22252D"))
@@ -1169,21 +1332,21 @@ func _show_celebration_page() -> void:
 
 	var rule := ColorRect.new()
 	rule.color = Color("#C9B894")
-	rule.position = Vector2((view_size.x - 160.0) * 0.5, 272.0)
+	rule.position = Vector2((view_size.x - 160.0) * 0.5, 260.0)
 	rule.size = Vector2(160.0, 1.5)
 	page.add_child(rule)
 
 	var summary := Label.new()
 	summary.text = "Works viewed: %d of %d\nCamera exposures: %d" % [_visited_count(), attractions.size(), exposures]
-	summary.position = Vector2(0, 305)
-	summary.size = Vector2(view_size.x, 86)
+	summary.position = Vector2(0, 290)
+	summary.size = Vector2(view_size.x, 82)
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_style_serif_label(summary, 22, Color("#3E3A33"))
 	page.add_child(summary)
 
 	var result := Label.new()
-	result.position = Vector2(0, 425)
-	result.size = Vector2(view_size.x, 70)
+	result.position = Vector2(0, 398)
+	result.size = Vector2(view_size.x, 54)
 	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if exposures == 0:
 		result.text = "A Quiet Walk — Untouched by Every Lens"
@@ -1196,13 +1359,71 @@ func _show_celebration_page() -> void:
 		_style_serif_label(result, 24, Color("#7F2337"), true)
 	page.add_child(result)
 
+	if not newly_unlocked_stage.is_empty():
+		var unlock_banner := Label.new()
+		unlock_banner.name = "UnlockedStageBanner"
+		unlock_banner.text = "✦  New Route Unlocked: %s · %s  ✦" % [
+			newly_unlocked_stage.numeral,
+			newly_unlocked_stage.title,
+		]
+		unlock_banner.position = Vector2(0, 468)
+		unlock_banner.size = Vector2(view_size.x, 36)
+		unlock_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_style_serif_label(unlock_banner, 16, Color("#8C6D32"))
+		page.add_child(unlock_banner)
+
+	var button_row := HBoxContainer.new()
+	button_row.position = Vector2(0, view_size.y - 220.0)
+	button_row.size = Vector2(view_size.x, 48.0)
+	button_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	button_row.add_theme_constant_override("separation", 18)
+	page.add_child(button_row)
+
+	var next_id := STAGE_CATALOG.next_stage_id(String(active_stage.get("id", "")))
+	if next_id != "":
+		button_row.add_child(_make_celebration_button("Next Stage → (N)", true, advance_to_next_stage))
+	button_row.add_child(_make_celebration_button("Replay Stage (R)", next_id == "", func(): get_tree().reload_current_scene()))
+	button_row.add_child(_make_celebration_button("Stage Menu (Esc)", false, return_to_menu))
+
 	var restart_hint := Label.new()
-	restart_hint.text = "Press R to walk the galleries again"
-	restart_hint.position = Vector2(0, view_size.y - 145.0)
-	restart_hint.size = Vector2(view_size.x, 35)
+	restart_hint.text = "Shortcuts:  %sR to replay   ·   Esc for Stage Menu" % ["N / Enter for Next Stage   ·   " if next_id != "" else ""]
+	restart_hint.position = Vector2(0, view_size.y - 140.0)
+	restart_hint.size = Vector2(view_size.x, 32)
 	restart_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_serif_label(restart_hint, 16, Color("#6A6255"))
+	_style_serif_label(restart_hint, 13, Color("#6A6255"))
 	page.add_child(restart_hint)
+
+func _make_celebration_button(label_text: String, primary: bool, callback: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.custom_minimum_size = Vector2(210.0, 46.0)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_override("font", SERIF_FONT)
+	btn.add_theme_font_size_override("font_size", 14)
+	var normal := StyleBoxFlat.new()
+	normal.set_corner_radius_all(3)
+	if primary:
+		normal.bg_color = Color("#7E2E3E")
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = Color("#94374A")
+		btn.add_theme_color_override("font_color", Color("#F8F4EC"))
+		btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		btn.add_theme_stylebox_override("normal", normal)
+		btn.add_theme_stylebox_override("hover", hover)
+		btn.add_theme_stylebox_override("pressed", hover)
+	else:
+		normal.bg_color = Color("#F5EFE3")
+		normal.border_color = Color("#B5AA97")
+		normal.set_border_width_all(1)
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.border_color = Color("#7E2E3E")
+		btn.add_theme_color_override("font_color", Color("#2C3038"))
+		btn.add_theme_color_override("font_hover_color", Color("#7E2E3E"))
+		btn.add_theme_stylebox_override("normal", normal)
+		btn.add_theme_stylebox_override("hover", hover)
+		btn.add_theme_stylebox_override("pressed", hover)
+	btn.pressed.connect(callback)
+	return btn
 
 func _update_sanity_ui() -> void:
 	if sanity_label == null or player == null:

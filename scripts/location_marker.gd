@@ -18,6 +18,8 @@ const STAIRS_COLOR := Color("#8B6E4E")
 		stair_direction = value
 		queue_redraw()
 
+var theme_id := "louvre"
+
 func _ready() -> void:
 	z_as_relative = false
 	z_index = 2
@@ -71,6 +73,10 @@ func _draw_pyramid_entrance(font: Font) -> void:
 
 	# Caption shifted slightly inward so it never clips into the west wall.
 	var label := "PYRAMID ENTRANCE"
+	if theme_id == "la_modern":
+		label = "COURTYARD ENTRANCE"
+	elif theme_id == "ny_natural_history":
+		label = "ROTUNDA ENTRANCE"
 	var lsize := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 	var pill := Rect2(Vector2(-34.0, -70.0), Vector2(lsize.x + 12.0, 17.0))
 	draw_rect(pill, Color(0.96, 0.94, 0.89, 0.86), true)
