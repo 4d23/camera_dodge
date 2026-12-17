@@ -49,8 +49,20 @@ var video_hit_timer := 0.0
 var kid_dash_timer := 0.0
 var kid_dash_cooldown_timer := 0.0
 var kid_dash_direction := Vector2.ZERO
+var kid_pause_timer := 0.0
 var is_tour_guide := false
+var is_lecturing := false
+var lecture_timer := 0.0
 var group_guide: Node2D
+var group_slot_index := 0
+var group_member_total := 1
+var cluster_back_distance := 42.0
+var cluster_side_offset := 0.0
+var lecture_arc_angle := 0.0
+var lecture_arc_radius := 112.0
+var cluster_wander_clock := 0.0
+var gimbal_sweep_clock := 0.0
+var gimbal_sweep_speed := 0.95
 var follow_wobble := Vector2.ZERO
 var previous_group_member: Node2D
 var body_collider: StaticBody2D
@@ -134,17 +146,22 @@ func setup(config: Dictionary) -> void:
 	is_tour_guide = config.get("is_tour_guide", false)
 	group_guide = config.get("group_guide")
 	previous_group_member = config.get("previous_group_member")
+	group_slot_index = int(config.get("group_slot_index", 0))
+	group_member_total = maxi(int(config.get("group_member_total", 6)), 1)
 	crowd = config.get("crowd", [])
 	navigation = config.get("navigation")
 	view_radius = _param("view_radius")
 	fov_degrees = _param("fov_degrees")
 	rng.seed = int(config.get("seed", 0))
 	_build_body_collider()
+	cluster_wander_clock = rng.randf_range(0.0, TAU)
+	gimbal_sweep_clock = rng.randf_range(0.0, TAU)
+	gimbal_sweep_speed = rng.randf_range(0.75, 1.15)
 	if tourist_type == "elderly" and not is_tour_guide:
-		# Each follower keeps an imperfect place in the group instead of
-		# marching in an exact formation.
-		follow_wobble = Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(2.0, 7.0)
-		_build_line_barrier()
+		# Assign each tour member a persistent 2D personal spot in a loose crowd
+		# cloud behind/around the guide (plus a semi-circle viewing angle at art),
+		# rather than marching single-file!
+		_assign_cluster_offsets()
 	body_color = BODY_COLORS.get(tourist_type, BODY_COLORS.regular)
 	walking_speed = (
 		rng.randf_range(_param("speed_min"), _param("speed_max"))
@@ -176,9 +193,8 @@ func _physics_process(delta: float) -> void:
 	if _update_kid_behavior(delta):
 		return
 	timer -= delta
+	cluster_wander_clock += delta * 1.15
 	_update_camera_state(delta)
-	if line_barrier != null:
-		_update_line_barrier()
 	_record_path_point()
 	queue_redraw()
 
@@ -245,12 +261,19 @@ func _update_pose(delta: float) -> void:
 		pose = _directional_pose(aim_direction, "film_side", "back", "film_front")
 		face_left = aim_direction.x < 0.0 and pose == "film_side"
 	if pose == "":
-		if moving:
+		if art == "guide" and is_lecturing:
+			# Raise the tour flag/paddle in the last second before leading the group onward!
+			pose = "flag" if lecture_timer < 1.15 else "point"
+			face_left = destination.x < global_position.x
+		elif moving:
 			pose = _directional_pose(velocity, "side", "back", "front")
 			face_left = velocity.x < 0.0 and pose == "side"
-		elif art == "elderly" and destination_index >= 0 and global_position.distance_to(destination) < 140.0:
+		elif art == "elderly" and is_instance_valid(group_guide) and (group_guide.is_lecturing or global_position.distance_to(group_guide.destination) < 185.0):
 			pose = "look"
-		elif art == "guide" and destination_index >= 0 and global_position.distance_to(destination) < 140.0:
+			face_left = group_guide.destination.x < global_position.x
+		elif art == "elderly" and destination_index >= 0 and global_position.distance_to(destination) < 150.0:
+			pose = "look"
+		elif art == "guide" and destination_index >= 0 and global_position.distance_to(destination) < 150.0:
 			pose = "point"
 			face_left = destination.x < global_position.x
 		else:
@@ -328,6 +351,7 @@ func _update_camera_state(delta: float) -> void:
 			if takes_video:
 				_update_video(delta)
 			else:
+				aim_angle = rotate_toward(aim_angle, aim_target_angle, delta * 3.8)
 				_update_exposure(delta)
 			if timer <= 0.0 and not takes_video:
 				state = CameraState.FLASH
@@ -355,10 +379,12 @@ func _update_camera_state(delta: float) -> void:
 
 func _update_video(delta: float) -> void:
 	_travel_to_destination(delta)
+	gimbal_sweep_clock += delta * gimbal_sweep_speed
 	aim_retarget_timer -= delta
 	if aim_retarget_timer <= 0.0:
 		_pick_camera_direction()
-	aim_angle = rotate_toward(aim_angle, aim_target_angle, delta * 1.25)
+	var sweep_target := aim_target_angle + sin(gimbal_sweep_clock) * deg_to_rad(36.0)
+	aim_angle = rotate_toward(aim_angle, sweep_target, delta * 1.65)
 	video_hit_timer = maxf(video_hit_timer - delta, 0.0)
 	_update_exposure(delta)
 	if video_hit_timer <= 0.0 and exposure_progress >= 1.0:
@@ -408,8 +434,37 @@ func _set_travel_direction() -> void:
 		velocity = desired_velocity
 
 func _travel_to_destination(delta: float) -> void:
-	if global_position.distance_to(destination) <= _param("destination_arrival_radius"):
-		if bool(type_params.get("takes_video", false)) or not bool(type_params.get("takes_photos", true)):
+	if is_tour_guide and is_lecturing:
+		lecture_timer -= delta
+		desired_velocity = Vector2.ZERO
+		velocity = velocity.move_toward(Vector2.ZERO, delta * 95.0)
+		if lecture_timer <= 0.0:
+			is_lecturing = false
+			_choose_destination()
+			_set_travel_direction()
+		return
+	if tourist_type == "kid" and kid_pause_timer > 0.0:
+		kid_pause_timer -= delta
+		desired_velocity = Vector2.ZERO
+		velocity = velocity.move_toward(Vector2.ZERO, delta * 180.0)
+		if kid_pause_timer <= 0.0:
+			_choose_destination()
+			_set_travel_direction()
+		return
+
+	var arrival_radius := _param("destination_arrival_radius") + (22.0 if is_tour_guide else 0.0)
+	if global_position.distance_to(destination) <= arrival_radius:
+		if is_tour_guide:
+			is_lecturing = true
+			lecture_timer = rng.randf_range(
+				float(type_params.get("lecture_duration_min", 4.8)),
+				float(type_params.get("lecture_duration_max", 7.2))
+			)
+			desired_velocity = Vector2.ZERO
+		elif tourist_type == "kid":
+			kid_pause_timer = rng.randf_range(0.55, 1.15)
+			desired_velocity = Vector2.ZERO
+		elif bool(type_params.get("takes_video", false)) or not bool(type_params.get("takes_photos", true)):
 			_choose_destination()
 			_set_travel_direction()
 		else:
@@ -475,12 +530,15 @@ func _current_travel_target() -> Vector2:
 
 func _start_photo(at_destination: bool) -> void:
 	photo_at_destination = at_destination
+	var pre_angle := velocity.angle() if velocity.length_squared() > 4.0 else aim_angle
 	state = CameraState.AIM
 	_reset_exposure()
 	desired_velocity = Vector2.ZERO
 	velocity = Vector2.ZERO
 	_pick_camera_direction()
-	aim_angle = aim_target_angle
+	# Start slightly off-target toward the tourist's walking heading so the lens
+	# visibly pans into focus rather than snapping in a single frame.
+	aim_angle = aim_target_angle - clampf(angle_difference(pre_angle, aim_target_angle) * 0.45, -0.55, 0.55)
 	timer = _param("aim_duration")
 
 func _move_with_current_velocity(delta: float) -> void:
@@ -548,49 +606,105 @@ func _choose_wall_detour() -> void:
 	desired_velocity = -velocity.normalized() * speed
 	avoidance_timer = 0.8
 
+func _assign_cluster_offsets() -> void:
+	var idx := maxi(group_slot_index - 1, 0)
+	var tier := idx / 3
+	var lane := (idx % 3) - 1 # -1 (left), 0 (middle), +1 (right)
+	cluster_back_distance = 36.0 + tier * 34.0 + rng.randf_range(-8.0, 10.0)
+	if lane == 0:
+		var side_sign := 1.0 if tier % 2 == 0 else -1.0
+		cluster_side_offset = side_sign * rng.randf_range(12.0, 24.0)
+	else:
+		cluster_side_offset = lane * 40.0 + rng.randf_range(-11.0, 11.0)
+	var member_count := maxi(group_member_total - 1, 1)
+	var frac := (float(idx) + 0.5) / float(member_count)
+	lecture_arc_angle = lerpf(-1.16, 1.16, frac) + rng.randf_range(-0.14, 0.14)
+	lecture_arc_radius = 96.0 + float(idx % 2) * 32.0 + rng.randf_range(-8.0, 10.0)
+
+func _compute_cluster_target(guide: CameraTourist) -> Vector2:
+	if guide.is_lecturing:
+		# Gather in a loose two-tier viewing semi-circle around the guide facing the artwork!
+		var away := guide.global_position - guide.destination
+		var away_dir := away.normalized() if away.length_squared() > 1.0 else Vector2.DOWN
+		var fan_dir := away_dir.rotated(lecture_arc_angle)
+		for radius_scale: float in [1.0, 0.72, 0.45]:
+			var candidate: Vector2 = guide.destination + fan_dir * (lecture_arc_radius * radius_scale)
+			candidate.x = clampf(candidate.x, bounds.position.x + 24.0, bounds.end.x - 24.0)
+			candidate.y = clampf(candidate.y, bounds.position.y + 24.0, bounds.end.y - 24.0)
+			if not _inside_wall(candidate) and not _segment_crosses_wall(guide.global_position, candidate):
+				return candidate
+		return guide.global_position
+
+	# Walking cluster cloud: position behind AND beside the guide (squeezing inward through narrow doors).
+	var heading := guide.velocity if guide.velocity.length_squared() > 4.0 else guide.desired_velocity
+	var heading_dir := heading.normalized() if heading.length_squared() > 0.1 else Vector2.RIGHT
+	var spine_pt := guide.global_position - heading_dir * cluster_back_distance
+	if guide.path_history.size() >= 2:
+		var path_pt := _path_target_behind(guide, cluster_back_distance)
+		if not path_pt.is_equal_approx(global_position):
+			spine_pt = path_pt
+			var to_guide := guide.global_position - spine_pt
+			if to_guide.length_squared() > 4.0:
+				heading_dir = to_guide.normalized()
+
+	var ortho := heading_dir.orthogonal()
+	var live_side := cluster_side_offset + sin(cluster_wander_clock) * 11.0
+	for side_scale: float in [1.0, 0.55, -0.55, 0.0]:
+		var candidate: Vector2 = spine_pt + ortho * (live_side * side_scale)
+		candidate.x = clampf(candidate.x, bounds.position.x + 24.0, bounds.end.x - 24.0)
+		candidate.y = clampf(candidate.y, bounds.position.y + 24.0, bounds.end.y - 24.0)
+		if not _inside_wall(candidate) and not _segment_crosses_wall(spine_pt, candidate):
+			return candidate
+	return guide.global_position
+
 func _follow_guide(delta: float) -> void:
-	if not is_instance_valid(previous_group_member):
+	var leader := (group_guide if is_instance_valid(group_guide) else previous_group_member) as CameraTourist
+	if not is_instance_valid(leader):
 		return
-	# Follow the actual trail of the person ahead. Each link in the chain uses
-	# the same rule, so turns ripple naturally down the group.
-	var follow_distance := float(type_params.get("follow_distance", 32.0))
-	var trail_target := _path_target_behind(previous_group_member, follow_distance)
-	if follower_recovery_path.is_empty() and _segment_crosses_wall(global_position, trail_target):
-		_plan_follower_recovery(trail_target)
-	if not follower_recovery_path.is_empty() and not _segment_crosses_wall(global_position, trail_target):
+	destination = leader.destination
+	destination_index = leader.destination_index
+	var cluster_target := _compute_cluster_target(leader)
+	if follower_recovery_path.is_empty() and _segment_crosses_wall(global_position, cluster_target):
+		_plan_follower_recovery(cluster_target)
+	if not follower_recovery_path.is_empty() and not _segment_crosses_wall(global_position, cluster_target):
 		follower_recovery_path.clear()
 		follower_recovery_index = 0
 	while (
 		follower_recovery_index < follower_recovery_path.size()
-		and global_position.distance_to(follower_recovery_path[follower_recovery_index]) <= 18.0
+		and global_position.distance_to(follower_recovery_path[follower_recovery_index]) <= 20.0
 	):
 		follower_recovery_index += 1
-	var target := trail_target
+	var target := cluster_target
 	if follower_recovery_index < follower_recovery_path.size():
 		target = follower_recovery_path[follower_recovery_index]
-	var predecessor_velocity: Vector2 = previous_group_member.velocity
-	if predecessor_velocity.length_squared() > 1.0:
-		target += follow_wobble.project(predecessor_velocity.orthogonal().normalized())
+
+	var settle_dist := 14.0 if leader.is_lecturing else 10.0
 	var distance := global_position.distance_to(target)
-	if distance > 7.0:
-		var max_catchup_speed := _param("speed_max") * float(type_params.get("catchup_speed_multiplier", 2.0))
-		var follow_speed := clampf(distance * 2.2, 12.0, max_catchup_speed)
+	if distance > settle_dist:
+		var max_catchup_speed := _param("speed_max") * float(type_params.get("catchup_speed_multiplier", 1.85))
+		var follow_speed := clampf(distance * 1.95, 16.0, max_catchup_speed)
 		var old_position := global_position
 		if avoidance_timer <= 0.0:
 			desired_velocity = global_position.direction_to(target) * follow_speed + _separation_force()
 			if desired_velocity.length() > follow_speed:
 				desired_velocity = desired_velocity.normalized() * follow_speed
 		_move_with_current_velocity(delta)
-		if global_position.distance_to(old_position) < 0.25 and distance > follow_distance:
+		if global_position.distance_to(old_position) < 0.25 and distance > 48.0:
 			follower_stuck_timer += delta
 		else:
 			follower_stuck_timer = maxf(follower_stuck_timer - delta * 2.0, 0.0)
 		if follower_stuck_timer >= 0.75:
-			_plan_follower_recovery(trail_target)
+			_plan_follower_recovery(cluster_target)
 			follower_stuck_timer = 0.0
 	else:
-		desired_velocity = Vector2.ZERO
-		velocity = velocity.move_toward(Vector2.ZERO, delta * 70.0)
+		# Apply gentle personal-space drift even while settled at a lecture!
+		var sep := _separation_force()
+		if sep.length_squared() > 25.0:
+			desired_velocity = sep.limit_length(walking_speed * 0.65)
+			_move_with_current_velocity(delta)
+		else:
+			desired_velocity = Vector2.ZERO
+			velocity = velocity.move_toward(Vector2.ZERO, delta * 80.0)
 
 func _segment_crosses_wall(from: Vector2, to: Vector2) -> bool:
 	var distance := from.distance_to(to)
@@ -637,15 +751,18 @@ func _path_target_behind(member: CameraTourist, follow_distance: float) -> Vecto
 	return global_position
 
 func _separation_force() -> Vector2:
-	var radius := _param("separation_radius")
+	var base_radius := _param("separation_radius")
 	var force := Vector2.ZERO
 	for other in crowd:
-		if other == self or not is_instance_valid(other) or _same_tour_group(other):
+		if other == self or not is_instance_valid(other):
 			continue
+		var same_group := _same_tour_group(other)
+		var radius := base_radius * (0.88 if same_group else 1.0)
 		var offset: Vector2 = global_position - other.global_position
 		var distance := offset.length()
 		if distance > 0.01 and distance < radius:
-			force += offset / distance * (1.0 - distance / radius)
+			var weight := 0.82 if same_group else 1.0
+			force += offset / distance * (1.0 - distance / radius) * weight
 	return force * _param("separation_strength")
 
 func _same_tour_group(other: Node) -> bool:

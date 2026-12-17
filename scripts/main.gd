@@ -6,6 +6,8 @@ const SANITY_VIGNETTE_SCRIPT := preload("res://scripts/sanity_vignette.gd")
 const HAIRLINE_BAR_SCRIPT := preload("res://scripts/hairline_bar.gd")
 const LOCATION_MARKER_SCRIPT := preload("res://scripts/location_marker.gd")
 const ARTWORK_SCRIPT := preload("res://scripts/artwork.gd")
+const PHOTO_SNAPSHOT_SCRIPT := preload("res://scripts/photo_snapshot_view.gd")
+const PLAYER_FRONT_TEXTURE := preload("res://assets/player/player_front.png")
 const MENU_SCENE_PATH := "res://menu.tscn"
 const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
 const SERIF_ITALIC_FONT := preload("res://assets/fonts/LibreBaskerville-Italic.ttf")
@@ -177,6 +179,13 @@ var current_floor := 0
 var stair_cooldown := 0.0
 var crowd_nodes: Array[Node] = []
 var tourist_navigation: AStarGrid2D
+var art_snapshots: Array[Dictionary] = []
+var photobomb_snapshots: Array[Dictionary] = []
+var funny_pose_bag: Array[int] = []
+var celebration_page_root: Control
+var celebration_lightbox: Control
+var art_photo_cards: Array[Control] = []
+var photobomb_photo_cards: Array[Control] = []
 
 func _ready() -> void:
 	effects_rng.randomize()
@@ -737,8 +746,8 @@ func _spawn_crowd() -> void:
 	var positions: Array[Vector2] = []
 	var elderly_members_left := 0
 	var elderly_member_index := 0
-	var elderly_group_anchor := Vector2.ZERO
-	var elderly_group_direction := Vector2.LEFT
+	var elderly_group_total := 0
+	var elderly_cluster_points: Array[Vector2] = []
 	var elderly_group_seed := 0
 	var elderly_guide: CameraTourist
 	var elderly_previous_member: CameraTourist
@@ -760,13 +769,12 @@ func _spawn_crowd() -> void:
 			if elderly_members_left <= 0:
 				var available_group_slots := remaining_slots - regulars_needed
 				elderly_members_left = _sample_elderly_group_size(rng, elderly_params, available_group_slots)
+				elderly_group_total = elderly_members_left
 				elderly_member_index = 0
-				var group_layout := _sample_elderly_group_layout(rng, positions, elderly_members_left, 36.0)
-				elderly_group_anchor = group_layout.anchor
-				elderly_group_direction = group_layout.direction
+				elderly_cluster_points = _sample_elderly_cluster_positions(rng, positions, elderly_group_total)
 				elderly_group_seed = rng.randi()
-			spawn_position = elderly_group_anchor + elderly_group_direction * 36.0 * elderly_member_index
-			tourist_seed = elderly_group_seed
+			spawn_position = elderly_cluster_points[elderly_member_index]
+			tourist_seed = elderly_group_seed + elderly_member_index * 7919
 			elderly_member_index += 1
 			elderly_members_left -= 1
 		else:
@@ -791,6 +799,8 @@ func _spawn_crowd() -> void:
 			"is_tour_guide": is_tour_guide,
 			"group_guide": elderly_guide,
 			"previous_group_member": elderly_previous_member,
+			"group_slot_index": elderly_member_index - 1,
+			"group_member_total": elderly_group_total,
 			"crowd": crowd_nodes,
 			"navigation": tourist_navigation
 		}
@@ -798,9 +808,23 @@ func _spawn_crowd() -> void:
 		if is_tour_guide:
 			elderly_guide = tourist
 			elderly_previous_member = tourist
+			# If the guide spawned right next to an artwork, let half of groups start
+			# mid-lecture so visitors find live docent talks already underway!
+			for attr_idx in attraction_positions.size():
+				if spawn_position.distance_to(attraction_positions[attr_idx]) <= 185.0 and rng.randf() < 0.55:
+					tourist.destination_index = attr_idx
+					tourist.destination = attraction_positions[attr_idx]
+					tourist.is_lecturing = true
+					tourist.lecture_timer = rng.randf_range(3.2, 6.2)
+					tourist.desired_velocity = Vector2.ZERO
+					tourist.velocity = Vector2.ZERO
+					break
 		elif tourist_type == "elderly":
 			elderly_previous_member = tourist
-		tourist.photographed.connect(_on_photographed)
+		elif tourist_type == "regular":
+			# Stagger initial photo timers so photographers across the floor shoot naturally out of phase.
+			tourist.travel_photo_timer = rng.randf_range(0.8, float(game_params.tourist.travel_photo_max))
+		tourist.photographed.connect(_on_photographed.bind(tourist))
 		add_child(tourist)
 
 func _crowd_count_for_current_floor() -> int:
@@ -849,56 +873,90 @@ func _sample_elderly_group_size(rng: RandomNumberGenerator, elderly_params: Dict
 	var normal_sample := sqrt(-2.0 * log(uniform_a)) * cos(TAU * uniform_b)
 	return clampi(roundi(mean + normal_sample * standard_deviation), minimum_size, maximum_size)
 
-func _sample_elderly_group_layout(
+func _sample_elderly_cluster_positions(
 	rng: RandomNumberGenerator,
 	existing_positions: Array[Vector2],
-	group_size: int,
-	spacing: float
-) -> Dictionary:
-	for attempt in 80:
-		var anchor := _sample_crowd_position(rng, existing_positions)
+	group_size: int
+) -> Array[Vector2]:
+	var cluster_radius := float(game_params.tourist_types.elderly.get("cluster_radius", 78.0))
+	for _attempt in 60:
+		var guide_pos := _sample_crowd_position(rng, existing_positions)
+		var cluster: Array[Vector2] = [guide_pos]
+		var combined: Array[Vector2] = existing_positions.duplicate()
+		combined.append(guide_pos)
 		var base_angle := rng.randf_range(0.0, TAU)
-		# Try several orientations at the same anchor before sampling a new one.
-		for direction_index in 8:
-			var direction := Vector2.from_angle(base_angle + direction_index * TAU / 8.0)
-			if _elderly_line_fits(anchor, direction, group_size, spacing, existing_positions):
-				return {"anchor": anchor, "direction": direction}
-	# The map has ample open space, so this should only be reached with invalid
-	# level geometry. Keep the fallback together instead of flipping individuals.
-	return {"anchor": _sample_crowd_position(rng, existing_positions), "direction": Vector2.LEFT}
+		var all_fit := true
+		for slot in range(1, group_size):
+			var placed := false
+			# Golden-angle 2D disc spiral + organic jitter around the guide!
+			var golden := base_angle + float(slot) * 2.39996
+			for try_idx in 18:
+				var ang := golden + rng.randf_range(-0.42, 0.42) + float(try_idx) * 0.55
+				var radial := lerpf(36.0, cluster_radius + 26.0, sqrt(float(slot) / float(maxi(group_size - 1, 1))))
+				radial += rng.randf_range(-10.0, 14.0)
+				var pt := guide_pos + Vector2.from_angle(ang) * radial
+				if not _is_valid_spawn_point(pt, combined, 35.0):
+					continue
+				if _line_blocked_by_wall(guide_pos, pt):
+					continue
+				cluster.append(pt)
+				combined.append(pt)
+				placed = true
+				break
+			if not placed:
+				all_fit = false
+				break
+		if all_fit:
+			return cluster
 
-func _elderly_line_fits(
-	anchor: Vector2,
-	direction: Vector2,
-	group_size: int,
-	spacing: float,
+	# Fallback: place each member safely near the guide without overlapping walls or safe zones.
+	var fallback_guide := _sample_crowd_position(rng, existing_positions)
+	var fallback_cluster: Array[Vector2] = [fallback_guide]
+	var fallback_all: Array[Vector2] = existing_positions.duplicate()
+	fallback_all.append(fallback_guide)
+	for _slot in range(1, group_size):
+		var member_pt := _sample_nearby_cluster_point(rng, fallback_guide, fallback_all)
+		fallback_cluster.append(member_pt)
+		fallback_all.append(member_pt)
+	return fallback_cluster
+
+func _sample_nearby_cluster_point(
+	rng: RandomNumberGenerator,
+	center: Vector2,
 	existing_positions: Array[Vector2]
+) -> Vector2:
+	for _try in 40:
+		var pt := center + Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(34.0, 120.0)
+		if _is_valid_spawn_point(pt, existing_positions, 30.0) and not _line_blocked_by_wall(center, pt):
+			return pt
+	return _sample_crowd_position(rng, existing_positions)
+
+func _line_blocked_by_wall(from_pt: Vector2, to_pt: Vector2) -> bool:
+	var steps := maxi(ceili(from_pt.distance_to(to_pt) / 10.0), 1)
+	for i in range(1, steps + 1):
+		if _inside_wall(from_pt.lerp(to_pt, float(i) / float(steps))):
+			return true
+	return false
+
+func _is_valid_spawn_point(
+	point: Vector2,
+	existing_positions: Array[Vector2],
+	spacing: float
 ) -> bool:
-	# Check the continuous line as well as member centers so a thin wall cannot
-	# slip through a gap between two tourists.
-	var line_length := spacing * maxi(group_size - 1, 0)
-	var sample_count := maxi(ceili(line_length / 10.0), 1)
-	for sample_index in sample_count + 1:
-		if _inside_wall(anchor + direction * line_length * sample_index / sample_count):
+	if point.x < 110.0 or point.x > WORLD_SIZE.x - 110.0 or point.y < 140.0 or point.y > WORLD_SIZE.y - 140.0:
+		return false
+	if point.distance_to(crowd_safe_position) < start_exclusion_radius + 4.0:
+		return false
+	if point.distance_to(exit_position) < exit_exclusion_radius:
+		return false
+	if _inside_wall(point):
+		return false
+	for destination in attractions:
+		if destination.floor == current_floor and point.distance_to(destination.position) < attraction_exclusion_radius:
 			return false
-	for member_index in group_size:
-		var point := anchor + direction * spacing * member_index
-		if point.x < 110.0 or point.x > WORLD_SIZE.x - 110.0 or point.y < 140.0 or point.y > WORLD_SIZE.y - 140.0:
+	for other_position in existing_positions:
+		if point.distance_to(other_position) < spacing:
 			return false
-		if _inside_wall(point):
-			return false
-		var is_in_protected_area := (
-			point.distance_to(crowd_safe_position) < start_exclusion_radius
-			or point.distance_to(exit_position) < exit_exclusion_radius
-		)
-		if is_in_protected_area:
-			return false
-		for destination in attractions:
-			if destination.floor == current_floor and point.distance_to(destination.position) < attraction_exclusion_radius:
-				return false
-		for other_position in existing_positions:
-			if point.distance_to(other_position) < minimum_crowd_spacing:
-				return false
 	return true
 
 func _pick_tourist_type(rng: RandomNumberGenerator, allow_elderly := true) -> String:
@@ -916,41 +974,100 @@ func _pick_tourist_type(rng: RandomNumberGenerator, allow_elderly := true) -> St
 			return type_name
 	return "regular"
 
+func _floor_amenity_anchors() -> Array[Vector2]:
+	var anchors: Array[Vector2] = [WORLD_SIZE * 0.5]
+	var level := _current_level()
+	if level == null:
+		return anchors
+	for wall in level.get_node("Walls").get_children():
+		var stype := String(wall.get("structure_type"))
+		if wall == water_shop or wall == ice_cream_shop or stype == "information_kiosk" or stype == "registration_desk":
+			anchors.append(wall.global_position)
+	return anchors
+
+func _sample_anchor_candidate(rng: RandomNumberGenerator, floor_attractions: Array, amenities: Array[Vector2]) -> Vector2:
+	if floor_attractions.is_empty():
+		return Vector2(rng.randf_range(160.0, WORLD_SIZE.x - 160.0), rng.randf_range(180.0, WORLD_SIZE.y - 180.0))
+
+	var role_roll := rng.randf()
+	# 1) ~48% Exhibit Viewing Zone Anchor: gather on the viewing side of floor artworks.
+	if role_roll < 0.48:
+		var attr: Dictionary = floor_attractions[rng.randi_range(0, floor_attractions.size() - 1)]
+		var art_node := attr.get("node") as MuseumArtwork
+		var view_bias_angle := rng.randf_range(0.0, TAU)
+		if art_node != null:
+			var attr_pos: Vector2 = attr.position
+			var to_carpet: Vector2 = art_node.viewing_position() - attr_pos
+			if to_carpet.length_squared() > 4.0:
+				view_bias_angle = to_carpet.angle() + rng.randf_range(-1.2, 1.2)
+		var view_dist := rng.randf_range(maxf(attraction_exclusion_radius + 14.0, 104.0), 215.0)
+		return (attr.position as Vector2) + Vector2.from_angle(view_bias_angle) * view_dist
+
+	# 2) ~36% A* Gallery Corridor Promenade Stroller: walk along real paths between exhibits.
+	if role_roll < 0.84 and tourist_navigation != null and floor_attractions.size() >= 2:
+		var idx_a := rng.randi_range(0, floor_attractions.size() - 1)
+		var idx_b := (idx_a + rng.randi_range(1, floor_attractions.size() - 1)) % floor_attractions.size()
+		var cell_a := _nearest_nav_cell(floor_attractions[idx_a].position)
+		var cell_b := _nearest_nav_cell(floor_attractions[idx_b].position)
+		if cell_a != Vector2i(-1, -1) and cell_b != Vector2i(-1, -1):
+			var corridor := tourist_navigation.get_point_path(cell_a, cell_b)
+			if corridor.size() >= 3:
+				var wp: Vector2 = corridor[rng.randi_range(1, corridor.size() - 2)]
+				return wp + Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(0.0, 26.0)
+
+	# 3) ~16% Courtyard / Kiosk / Refreshment Lounge Anchor.
+	var hub: Vector2 = amenities[rng.randi_range(0, amenities.size() - 1)]
+	return hub + Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(75.0, 175.0)
+
+func _nearest_nav_cell(world_point: Vector2) -> Vector2i:
+	if tourist_navigation == null:
+		return Vector2i(-1, -1)
+	var rel := world_point - tourist_navigation.offset
+	var origin := Vector2i(
+		clampi(roundi(rel.x / tourist_navigation.cell_size.x), tourist_navigation.region.position.x, tourist_navigation.region.end.x - 1),
+		clampi(roundi(rel.y / tourist_navigation.cell_size.y), tourist_navigation.region.position.y, tourist_navigation.region.end.y - 1)
+	)
+	if not tourist_navigation.is_point_solid(origin):
+		return origin
+	for r in range(1, 5):
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				var c := origin + Vector2i(dx, dy)
+				if tourist_navigation.is_in_boundsv(c) and not tourist_navigation.is_point_solid(c):
+					return c
+	return Vector2i(-1, -1)
+
 func _sample_crowd_position(rng: RandomNumberGenerator, existing_positions: Array[Vector2]) -> Vector2:
-	var candidate := Vector2(crowd_safe_position.x + start_exclusion_radius, crowd_safe_position.y)
-	var valid_fallback := candidate
-	for attempt in 100:
-		# Higher bias values shift more of the crowd toward an attraction.
-		var progress := 1.0 - pow(rng.randf(), artwork_density_bias)
-		var floor_attractions := attractions.filter(func(item): return item.floor == current_floor)
-		var attraction: Dictionary = floor_attractions[rng.randi_range(0, floor_attractions.size() - 1)]
-		candidate = crowd_safe_position.lerp(attraction.position, progress)
-		candidate += Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(80.0, 330.0)
+	var floor_attractions := attractions.filter(func(item): return item.floor == current_floor)
+	var amenities := _floor_amenity_anchors()
+	var valid_fallback := Vector2(WORLD_SIZE.x * 0.5, WORLD_SIZE.y * 0.5)
+	var found_valid := false
+	for attempt in 110:
+		var candidate := _sample_anchor_candidate(rng, floor_attractions, amenities)
+		if attempt >= 75:
+			# Broad full-floor fallback sweep on late attempts when galleries are dense.
+			candidate = Vector2(
+				rng.randf_range(120.0, WORLD_SIZE.x - 120.0),
+				rng.randf_range(150.0, WORLD_SIZE.y - 150.0)
+			)
 		candidate.x = clampf(candidate.x, 110.0, WORLD_SIZE.x - 110.0)
 		candidate.y = clampf(candidate.y, 140.0, WORLD_SIZE.y - 140.0)
-		# Entrance and destination are hard no-spawn zones.
-		if candidate.distance_to(crowd_safe_position) < start_exclusion_radius:
-			continue
-		if candidate.distance_to(exit_position) < exit_exclusion_radius or _inside_wall(candidate):
-			continue
-		var inside_attraction := false
-		for destination in attractions:
-			if destination.floor != current_floor:
-				continue
-			if candidate.distance_to(destination.position) < attraction_exclusion_radius:
-				inside_attraction = true
-				break
-		if inside_attraction:
+		if not _is_valid_spawn_point(candidate, [], 0.0):
 			continue
 		valid_fallback = candidate
-		var has_enough_space := true
-		for other_position in existing_positions:
-			if candidate.distance_to(other_position) < minimum_crowd_spacing:
-				has_enough_space = false
-				break
-		if has_enough_space:
+		found_valid = true
+		if _is_valid_spawn_point(candidate, existing_positions, minimum_crowd_spacing):
 			return candidate
-	return valid_fallback
+	if found_valid:
+		return valid_fallback
+	# Deterministic safe-ring fallback guaranteed outside start_exclusion_radius.
+	var away_center := (WORLD_SIZE * 0.5 - crowd_safe_position).normalized()
+	if away_center.length_squared() < 0.1:
+		away_center = Vector2.RIGHT
+	return (crowd_safe_position + away_center * (start_exclusion_radius + 48.0)).clamp(
+		Vector2(115.0, 145.0),
+		WORLD_SIZE - Vector2(115.0, 145.0)
+	)
 
 func _inside_wall(point: Vector2) -> bool:
 	for wall in _current_level().wall_rects():
@@ -1026,9 +1143,52 @@ func _complete_artwork_visit(index: int, artwork_node: MuseumArtwork) -> void:
 	artwork_node.set_view_progress(0.0, 0.0)
 	artwork_node.set_visited(true)
 	STAGE_CATALOG.record_discovery(String(attractions[index].name))
+	_record_art_snapshot(index, artwork_node)
 	_show_collectible(artwork_node.artwork_texture, attractions[index].name)
 	status_label.text = "%s visited!" % attractions[index].name
 	_update_art_text()
+
+func _record_art_snapshot(index: int, artwork_node: MuseumArtwork) -> void:
+	var raw_name := String(attractions[index].name)
+	for existing in art_snapshots:
+		if int(existing.get("attraction_index", -1)) == index:
+			return
+	var entry := STAGE_CATALOG.get_gallery_entry(raw_name)
+	var pretty_title := String(entry.get("title", raw_name.capitalize()))
+	var room_text := String(attractions[index].get("room", ""))
+	art_snapshots.append({
+		"kind": "art",
+		"attraction_index": index,
+		"artwork_name": raw_name,
+		"title": pretty_title,
+		"subtitle": room_text,
+		"texture": artwork_node.artwork_texture,
+		"theme_id": _current_level().theme_id if _current_level() != null else String(active_stage.get("theme_id", "louvre")),
+	})
+
+func _collect_all_art_snapshots() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var recorded_indices: Dictionary = {}
+	for snap in art_snapshots:
+		result.append(snap)
+		recorded_indices[int(snap.get("attraction_index", -1))] = true
+	for i in visited_attractions.size():
+		if visited_attractions[i] and not recorded_indices.has(i):
+			var art_node: MuseumArtwork = attractions[i].node
+			var raw_name := String(attractions[i].name)
+			var entry := STAGE_CATALOG.get_gallery_entry(raw_name)
+			var floor_idx := int(attractions[i].get("floor", 0))
+			var lvl := get_node_or_null("Level%d" % floor_idx) as MuseumLevel
+			result.append({
+				"kind": "art",
+				"attraction_index": i,
+				"artwork_name": raw_name,
+				"title": String(entry.get("title", raw_name.capitalize())),
+				"subtitle": String(attractions[i].get("room", "")),
+				"texture": art_node.artwork_texture if art_node != null else null,
+				"theme_id": lvl.theme_id if lvl != null else String(active_stage.get("theme_id", "louvre")),
+			})
+	return result
 
 func _check_level_transitions() -> void:
 	if (
@@ -1248,6 +1408,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var key := (event as InputEventKey).keycode
+	if celebration_lightbox != null and is_instance_valid(celebration_lightbox) and celebration_lightbox.visible:
+		if key in [KEY_ESCAPE, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+			celebration_lightbox.visible = false
+			get_viewport().set_input_as_handled()
+			return
 	if key == KEY_ESCAPE or (game_over and key == KEY_M):
 		return_to_menu()
 	elif game_over and key == KEY_R:
@@ -1256,15 +1421,139 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if not active_stage.is_empty() and STAGE_CATALOG.next_stage_id(String(active_stage.id)) != "":
 			advance_to_next_stage()
 
-func _on_photographed() -> void:
+func _next_funny_pose_index() -> int:
+	if funny_pose_bag.is_empty():
+		funny_pose_bag.assign([0, 1, 2, 3, 4, 5])
+		# Fisher-Yates shuffle using effects_rng.
+		for i in range(funny_pose_bag.size() - 1, 0, -1):
+			var j := effects_rng.randi_range(0, i)
+			var tmp := funny_pose_bag[i]
+			funny_pose_bag[i] = funny_pose_bag[j]
+			funny_pose_bag[j] = tmp
+	return funny_pose_bag.pop_back()
+
+func _on_photographed(source_tourist: CameraTourist = null) -> void:
 	if game_over or player.invulnerable:
 		return
 	exposures += 1
 	var previous_sanity := sanity
 	sanity = maxf(sanity - sanity_photo_loss, sanity_minimum)
+	var funny_idx := _next_funny_pose_index()
 	player.hit()
+	if player.has_method("trigger_funny_pose"):
+		player.trigger_funny_pose(funny_idx)
+	_record_photobomb_snapshot(source_tourist, funny_idx)
 	_trigger_photo_feedback(previous_sanity - sanity)
 	_update_sanity_ui()
+
+func _describe_photobomb_location(p_pos: Vector2, level: MuseumLevel) -> String:
+	if level != null:
+		if level.plan_style == "broad_veil" and Rect2(1320.0, 200.0, 480.0, 440.0).has_point(p_pos):
+			return "Inside Infinity Mirror Room"
+		if level.plan_style == "louvre_cour_carree" and Rect2(760.0, 480.0, 800.0, 840.0).has_point(p_pos):
+			return "Cour Carrée Courtyard"
+		if level.plan_style == "amnh_ocean" and p_pos.distance_to(Vector2(420.0, 900.0)) < 265.0:
+			return "Roosevelt Rotunda"
+	var nearest_dist := INF
+	var nearest_title := ""
+	for attr in attractions:
+		if int(attr.floor) != current_floor:
+			continue
+		var d := p_pos.distance_to(attr.position)
+		if d < nearest_dist:
+			nearest_dist = d
+			var entry := STAGE_CATALOG.get_gallery_entry(String(attr.name))
+			nearest_title = String(entry.get("title", String(attr.name).capitalize()))
+	if nearest_title != "" and nearest_dist <= 480.0:
+		return "Near %s" % nearest_title
+	return "Level %d Gallery" % current_floor
+
+func _record_photobomb_snapshot(source_tourist: CameraTourist, funny_idx: int) -> void:
+	var level := _current_level()
+	var p_pos := player.global_position
+	var cam_center := p_pos
+	if source_tourist != null and is_instance_valid(source_tourist):
+		cam_center = p_pos.lerp(source_tourist.global_position, 0.22)
+	var view_dims := Vector2(400.0, 276.0)
+	cam_center.x = clampf(cam_center.x, 65.0 + view_dims.x * 0.5, WORLD_SIZE.x - 65.0 - view_dims.x * 0.5)
+	cam_center.y = clampf(cam_center.y, 90.0 + view_dims.y * 0.5, WORLD_SIZE.y - 90.0 - view_dims.y * 0.5)
+	var cam_world_rect := Rect2(cam_center - view_dims * 0.5, view_dims)
+	var capture_bounds := cam_world_rect.grow(110.0)
+
+	var nearby_walls: Array[Dictionary] = []
+	var nearby_artworks: Array[Dictionary] = []
+	if level != null:
+		for wall in level.get_node("Walls").get_children():
+			var wrect: Rect2 = wall.world_rect()
+			if not capture_bounds.intersects(wrect):
+				continue
+			var stype := "wall"
+			if wall == water_shop:
+				stype = "water_shop"
+			elif wall == ice_cream_shop:
+				stype = "ice_cream_shop"
+			elif "structure_type" in wall:
+				stype = String(wall.structure_type)
+			nearby_walls.append({
+				"rect": wrect,
+				"structure_type": stype,
+			})
+		for art: MuseumArtwork in level.artwork_nodes():
+			if capture_bounds.has_point(art.global_position):
+				nearby_artworks.append({
+					"pos": art.global_position,
+					"scale": art.scale.x,
+					"texture": art.artwork_texture,
+					"name": art.artwork_name,
+				})
+
+	var nearby_tourists: Array[Dictionary] = []
+	for member in crowd_nodes:
+		var npc := member as CameraTourist
+		if npc == null or not is_instance_valid(npc) or npc.is_queued_for_deletion():
+			continue
+		var fpos := npc._foot_position()
+		if not capture_bounds.has_point(fpos):
+			continue
+		var spr := npc.character_sprite
+		if spr == null or spr.texture == null:
+			continue
+		nearby_tourists.append({
+			"foot_pos": fpos,
+			"texture": spr.texture,
+			"flip_h": spr.flip_h,
+			"sprite_height": float(CameraTourist.SPRITE_HEIGHTS.get(npc._art_type(), 80.0)),
+			"is_photographer": npc == source_tourist,
+		})
+
+	var by_influencer := source_tourist != null and is_instance_valid(source_tourist) and source_tourist.tourist_type == "influencer"
+	var loc_title := _describe_photobomb_location(p_pos, level)
+	var pose_caption: String = player.funny_pose_caption(funny_idx) if player.has_method("funny_pose_caption") else "Startled Pose"
+	var pose_tex: Texture2D = player.funny_pose_texture(funny_idx) if player.has_method("funny_pose_texture") else PLAYER_FRONT_TEXTURE
+	var face_left := false
+	if source_tourist != null and is_instance_valid(source_tourist):
+		face_left = source_tourist.global_position.x < p_pos.x
+
+	photobomb_snapshots.append({
+		"kind": "photobomb",
+		"index": exposures,
+		"floor": current_floor,
+		"theme_id": level.theme_id if level != null else String(active_stage.get("theme_id", "louvre")),
+		"plan_style": level.plan_style if level != null else "",
+		"world_rect": cam_world_rect,
+		"player_pos": p_pos,
+		"player_texture": pose_tex,
+		"player_flip_h": face_left,
+		"funny_pose_index": funny_idx,
+		"funny_pose_caption": pose_caption,
+		"by_influencer": by_influencer,
+		"location": loc_title,
+		"title": loc_title,
+		"subtitle": "%s · %s" % ["Livestream" if by_influencer else "Tourist Photo", pose_caption],
+		"walls": nearby_walls,
+		"artworks": nearby_artworks,
+		"tourists": nearby_tourists,
+	})
 
 func _trigger_photo_feedback(sanity_lost: float) -> void:
 	flash_overlay.color.a = float(game_params.feedback.flash_opacity)
@@ -1322,17 +1611,21 @@ func _show_sanity_loss(amount: float) -> void:
 	sanity_feedback_tween.tween_property(sanity_bar, "modulate", Color.WHITE, 0.45)
 
 func _show_celebration_page() -> void:
+	art_photo_cards.clear()
+	photobomb_photo_cards.clear()
 	var page := ColorRect.new()
-	page.color = Color("#F3EEE3")
+	page.name = "CelebrationScrapbookPage"
+	page.color = Color("#EFE9DC")
 	page.size = view_size
 	ui_layer.add_child(page)
+	celebration_page_root = page
 
 	var frame := Panel.new()
-	frame.position = Vector2(72.0, 56.0)
-	frame.size = view_size - Vector2(144.0, 112.0)
+	frame.position = Vector2(28.0, 22.0)
+	frame.size = view_size - Vector2(56.0, 44.0)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var frame_style := StyleBoxFlat.new()
-	frame_style.bg_color = Color(0.975, 0.961, 0.929, 0.85)
+	frame_style.bg_color = Color(0.975, 0.961, 0.929, 0.88)
 	frame_style.border_color = Color("#BFA97A")
 	frame_style.set_border_width_all(1)
 	frame.add_theme_stylebox_override("panel", frame_style)
@@ -1346,66 +1639,85 @@ func _show_celebration_page() -> void:
 			String(active_stage.title).to_upper(),
 		]
 	else:
-		kicker.text = "MUSÉE DU LOUVRE  ·  CATALOGUE NOTE"
-	kicker.position = Vector2(0, 145)
-	kicker.size = Vector2(view_size.x, 28)
+		kicker.text = "MUSÉE DU LOUVRE  ·  VISITOR’S PHOTO SCRAPBOOK"
+	kicker.position = Vector2(0, 36)
+	kicker.size = Vector2(view_size.x, 22)
 	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_serif_label(kicker, 13, Color("#8A7346"))
+	_style_serif_label(kicker, 12, Color("#8A7346"))
 	page.add_child(kicker)
 
 	var heading := Label.new()
-	heading.text = "Exhibition Visit Complete"
-	heading.position = Vector2(0, 185)
-	heading.size = Vector2(view_size.x, 60)
+	heading.text = "Exhibition Photo Scrapbook"
+	heading.position = Vector2(0, 58)
+	heading.size = Vector2(view_size.x, 46)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_serif_label(heading, 38, Color("#22252D"))
+	_style_serif_label(heading, 33, Color("#22252D"))
 	page.add_child(heading)
 
-	var rule := ColorRect.new()
-	rule.color = Color("#C9B894")
-	rule.position = Vector2((view_size.x - 160.0) * 0.5, 260.0)
-	rule.size = Vector2(160.0, 1.5)
-	page.add_child(rule)
-
-	var summary := Label.new()
-	summary.text = "Works viewed: %d of %d\nCamera exposures: %d" % [_visited_count(), attractions.size(), exposures]
-	summary.position = Vector2(0, 290)
-	summary.size = Vector2(view_size.x, 82)
-	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_serif_label(summary, 22, Color("#3E3A33"))
-	page.add_child(summary)
-
-	var result := Label.new()
-	result.position = Vector2(0, 398)
-	result.size = Vector2(view_size.x, 54)
-	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var collected_art_photos := _collect_all_art_snapshots()
+	var subtitle := Label.new()
+	subtitle.position = Vector2(0, 107)
+	subtitle.size = Vector2(view_size.x, 26)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if exposures == 0:
-		result.text = "A Quiet Walk — Untouched by Every Lens"
-		_style_serif_label(result, 25, Color("#3E6B56"), true)
+		subtitle.text = "%d of %d Exhibits Photographed   ·   0 Tourist Photobombs — Untouched by Every Lens!" % [
+			collected_art_photos.size(),
+			attractions.size(),
+		]
+		_style_serif_label(subtitle, 14, Color("#3E6B56"), true)
 	else:
-		result.text = "You reached the exit, caught in %d tourist frame%s." % [
+		subtitle.text = "%d of %d Exhibits Photographed   ·   Caught in %d Tourist Photo%s   (Click any photo to enlarge)" % [
+			collected_art_photos.size(),
+			attractions.size(),
 			exposures,
 			"" if exposures == 1 else "s",
 		]
-		_style_serif_label(result, 24, Color("#7F2337"), true)
-	page.add_child(result)
+		_style_serif_label(subtitle, 14, Color("#7F2337"), true)
+	page.add_child(subtitle)
 
-	if not newly_unlocked_stage.is_empty():
-		var unlock_banner := Label.new()
-		unlock_banner.name = "UnlockedStageBanner"
-		unlock_banner.text = "✦  New Route Unlocked: %s · %s  ✦" % [
-			newly_unlocked_stage.numeral,
-			newly_unlocked_stage.title,
-		]
-		unlock_banner.position = Vector2(0, 468)
-		unlock_banner.size = Vector2(view_size.x, 36)
-		unlock_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_style_serif_label(unlock_banner, 16, Color("#8C6D32"))
-		page.add_child(unlock_banner)
+	# --- LEFT FOLIO: Artworks the Player Photographed ---
+	var left_folio := _build_scrapbook_folio(
+		page,
+		Rect2(56.0, 144.0, 722.0, 628.0),
+		"YOUR EXHIBITION PHOTOS  (%d / %d)" % [collected_art_photos.size(), attractions.size()],
+		"Framed photographs from the viewing mats you visited",
+		Color("#F7F2E7"),
+		Color("#C5B490")
+	)
+	if collected_art_photos.is_empty():
+		_populate_empty_folio_note(
+			left_folio,
+			"No Exhibit Photos Taken",
+			"Pause on the viewing mat in front of an artwork during your walk to photograph it for your album.",
+			false
+		)
+	else:
+		_populate_photo_grid(left_folio, collected_art_photos, art_photo_cards)
 
+	# --- RIGHT FOLIO: Times Player Bumped Into Tourists' Photos! ---
+	var right_border := Color("#8C3647") if photobomb_snapshots.size() > 0 else Color("#83A394")
+	var right_folio := _build_scrapbook_folio(
+		page,
+		Rect2(822.0, 144.0, 722.0, 628.0),
+		"CAUGHT IN TOURISTS’ PHOTOS!  (%d)" % photobomb_snapshots.size(),
+		"Candid shots & livestreams at the exact spot you bumped into a lens",
+		Color("#FAF4EE") if photobomb_snapshots.size() > 0 else Color("#F2F6F3"),
+		right_border
+	)
+	if photobomb_snapshots.is_empty():
+		_populate_empty_folio_note(
+			right_folio,
+			"Ghost of the Gallery — 0 Photobombs!",
+			"Not a single DSLR photographer or livestreamer caught you in their frame on this visit.",
+			true
+		)
+	else:
+		_populate_photo_grid(right_folio, photobomb_snapshots, photobomb_photo_cards)
+
+	# --- BOTTOM NAVIGATION BAR ---
 	var button_row := HBoxContainer.new()
-	button_row.position = Vector2(0, view_size.y - 220.0)
-	button_row.size = Vector2(view_size.x, 48.0)
+	button_row.position = Vector2(0, view_size.y - 108.0)
+	button_row.size = Vector2(view_size.x, 44.0)
 	button_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	button_row.add_theme_constant_override("separation", 18)
 	page.add_child(button_row)
@@ -1417,12 +1729,172 @@ func _show_celebration_page() -> void:
 	button_row.add_child(_make_celebration_button("Stage Menu (Esc)", false, return_to_menu))
 
 	var restart_hint := Label.new()
-	restart_hint.text = "Shortcuts:  %sR to replay   ·   Esc for Stage Menu" % ["N / Enter for Next Stage   ·   " if next_id != "" else ""]
-	restart_hint.position = Vector2(0, view_size.y - 140.0)
-	restart_hint.size = Vector2(view_size.x, 32)
+	restart_hint.text = "Click any Polaroid to inspect   ·   %sR to replay   ·   Esc for World Globe" % [
+		"N / Enter for Next Stage   ·   " if next_id != "" else ""
+	]
+	restart_hint.position = Vector2(0, view_size.y - 54.0)
+	restart_hint.size = Vector2(view_size.x, 24)
 	restart_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_serif_label(restart_hint, 13, Color("#6A6255"))
+	_style_serif_label(restart_hint, 12, Color("#6A6255"))
 	page.add_child(restart_hint)
+
+	_build_photo_lightbox(page)
+
+func _build_scrapbook_folio(
+	parent: Control,
+	rect: Rect2,
+	header_text: String,
+	sub_text: String,
+	bg_col: Color,
+	border_col: Color
+) -> Panel:
+	var folio := Panel.new()
+	folio.position = rect.position
+	folio.size = rect.size
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg_col
+	st.border_color = border_col
+	st.set_border_width_all(2 if border_col == Color("#8C3647") else 1)
+	st.set_corner_radius_all(4)
+	st.shadow_color = Color(0.18, 0.15, 0.12, 0.08)
+	st.shadow_size = 8
+	st.shadow_offset = Vector2(0, 3)
+	folio.add_theme_stylebox_override("panel", st)
+	parent.add_child(folio)
+
+	var h_lbl := Label.new()
+	h_lbl.text = header_text
+	h_lbl.position = Vector2(22.0, 14.0)
+	h_lbl.size = Vector2(rect.size.x - 44.0, 22.0)
+	_style_serif_label(h_lbl, 13, Color("#7E2E3E") if border_col == Color("#8C3647") else Color("#2B2E36"))
+	folio.add_child(h_lbl)
+
+	var s_lbl := Label.new()
+	s_lbl.text = sub_text
+	s_lbl.position = Vector2(22.0, 35.0)
+	s_lbl.size = Vector2(rect.size.x - 44.0, 18.0)
+	_style_serif_label(s_lbl, 11, Color("#6A6254"), true)
+	folio.add_child(s_lbl)
+
+	var rule := ColorRect.new()
+	rule.color = Color(border_col.r, border_col.g, border_col.b, 0.35)
+	rule.position = Vector2(22.0, 58.0)
+	rule.size = Vector2(rect.size.x - 44.0, 1.0)
+	folio.add_child(rule)
+	return folio
+
+func _populate_empty_folio_note(folio: Panel, headline: String, body: String, show_mascot: bool) -> void:
+	var center_box := Control.new()
+	center_box.position = Vector2(40.0, 140.0)
+	center_box.size = Vector2(folio.size.x - 80.0, 360.0)
+	folio.add_child(center_box)
+
+	if show_mascot:
+		var mascot := TextureRect.new()
+		mascot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mascot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mascot.texture = PLAYER_FRONT_TEXTURE
+		mascot.size = Vector2(110.0, 150.0)
+		mascot.position = Vector2((center_box.size.x - 110.0) * 0.5, 16.0)
+		mascot.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		center_box.add_child(mascot)
+
+	var y_base := 182.0 if show_mascot else 108.0
+	var title_lbl := Label.new()
+	title_lbl.text = headline
+	title_lbl.position = Vector2(0.0, y_base)
+	title_lbl.size = Vector2(center_box.size.x, 30.0)
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_serif_label(title_lbl, 19, Color("#3E6B56") if show_mascot else Color("#5F574A"))
+	center_box.add_child(title_lbl)
+
+	var body_lbl := Label.new()
+	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body_lbl.position = Vector2(50.0, y_base + 36.0)
+	body_lbl.size = Vector2(center_box.size.x - 100.0, 64.0)
+	body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body_lbl.text = body
+	_style_serif_label(body_lbl, 12, Color("#665F53"), true)
+	center_box.add_child(body_lbl)
+
+func _populate_photo_grid(folio: Panel, snapshots: Array[Dictionary], out_cards: Array[Control]) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(18.0, 68.0)
+	scroll.size = Vector2(folio.size.x - 36.0, folio.size.y - 82.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	folio.add_child(scroll)
+
+	var count := snapshots.size()
+	var cols := 1 if count == 1 else (2 if count <= 4 else 3)
+	var card_size := Vector2(440.0, 360.0)
+	if cols == 2:
+		card_size = Vector2(322.0, 244.0)
+	elif cols == 3:
+		card_size = Vector2(212.0, 192.0)
+
+	var margin_wrap := MarginContainer.new()
+	margin_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var side_pad := maxf((scroll.size.x - (cols * card_size.x + (cols - 1) * 16.0)) * 0.5, 6.0)
+	var top_pad := 80.0 if count == 1 else 8.0
+	margin_wrap.add_theme_constant_override("margin_left", int(side_pad))
+	margin_wrap.add_theme_constant_override("margin_top", int(top_pad))
+	margin_wrap.add_theme_constant_override("margin_bottom", 8)
+	scroll.add_child(margin_wrap)
+
+	var grid := GridContainer.new()
+	grid.columns = cols
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 14)
+	margin_wrap.add_child(grid)
+
+	var tilts := [-1.6, 1.4, -0.9, 1.7, -1.3, 1.0]
+	for idx in count:
+		var slot := Control.new()
+		slot.custom_minimum_size = card_size
+		grid.add_child(slot)
+
+		var card: Control = PHOTO_SNAPSHOT_SCRIPT.new()
+		card.size = card_size
+		card.pivot_offset = card_size * 0.5
+		card.rotation_degrees = tilts[idx % tilts.size()]
+		slot.add_child(card)
+		card.configure(snapshots[idx], count == 1, true)
+		card.photo_clicked.connect(_open_photo_lightbox)
+		out_cards.append(card)
+
+func _build_photo_lightbox(parent: Control) -> void:
+	celebration_lightbox = ColorRect.new()
+	celebration_lightbox.name = "PhotoLightbox"
+	celebration_lightbox.color = Color(0.12, 0.11, 0.10, 0.68)
+	celebration_lightbox.size = view_size
+	celebration_lightbox.visible = false
+	celebration_lightbox.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			celebration_lightbox.visible = false
+	)
+	parent.add_child(celebration_lightbox)
+
+	var large_card: Control = PHOTO_SNAPSHOT_SCRIPT.new()
+	large_card.name = "LightboxPhotoCard"
+	large_card.size = Vector2(720.0, 580.0)
+	large_card.position = (view_size - large_card.size) * 0.5 - Vector2(0.0, 14.0)
+	celebration_lightbox.add_child(large_card)
+
+	var close_hint := Label.new()
+	close_hint.text = "Click anywhere or press Esc to close enlarged photo"
+	close_hint.position = Vector2(0.0, large_card.position.y + large_card.size.y + 18.0)
+	close_hint.size = Vector2(view_size.x, 26.0)
+	close_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_serif_label(close_hint, 13, Color("#F8F4EC"), true)
+	celebration_lightbox.add_child(close_hint)
+
+func _open_photo_lightbox(snap: Dictionary) -> void:
+	if celebration_lightbox == null:
+		return
+	var large_card := celebration_lightbox.get_node_or_null("LightboxPhotoCard")
+	if large_card != null and large_card.has_method("configure"):
+		large_card.configure(snap, true, false)
+	celebration_lightbox.visible = true
 
 func _make_celebration_button(label_text: String, primary: bool, callback: Callable) -> Button:
 	var btn := Button.new()

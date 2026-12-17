@@ -26,6 +26,15 @@ const SPRITE_HEIGHT := 80.0
 const SPRITE_FOOT_PADDING := 6.0
 # Camera exposure above which the character raises the brochure to hide.
 const HIDE_EXPOSURE_THRESHOLD := 0.35
+const FUNNY_POSE_COUNT := 6
+const FUNNY_POSE_CAPTIONS := [
+	"Frozen Peace-Sign Panic",
+	"Hands-Over-Face Flinch",
+	"Caught Mid-Tiptoe",
+	"Crooked Brochure Peek",
+	"Mid-Stride Stumble",
+	"“I’m Definitely a Statue”",
+]
 
 var speed: float
 var acceleration: float
@@ -58,6 +67,8 @@ var sanity_speed_multiplier := 1.0
 var sanity_reverse_controls := false
 var camera_threat := 0.0
 var current_pose := "front"
+var active_funny_pose := ""
+var funny_pose_timer := 0.0
 # Visual facing only; starts toward the viewer. Dash still uses last_move_direction.
 var facing_direction := Vector2.DOWN
 var walk_distance := 0.0
@@ -98,6 +109,22 @@ func hit() -> void:
 	invulnerability_timer = invulnerability_duration
 	queue_redraw()
 
+func trigger_funny_pose(pose_index: int, duration := 0.78) -> String:
+	var idx := posmod(pose_index, FUNNY_POSE_COUNT)
+	var candidate := "funny_%d" % idx
+	active_funny_pose = candidate if _pose_texture(candidate) != null else "hide"
+	funny_pose_timer = duration
+	queue_redraw()
+	return active_funny_pose
+
+static func funny_pose_texture(pose_index: int) -> Texture2D:
+	var candidate := "funny_%d" % posmod(pose_index, FUNNY_POSE_COUNT)
+	var tex := _pose_texture(candidate)
+	return tex if tex != null else POSE_TEXTURES.hide
+
+static func funny_pose_caption(pose_index: int) -> String:
+	return FUNNY_POSE_CAPTIONS[posmod(pose_index, FUNNY_POSE_CAPTIONS.size())]
+
 func apply_knockback(source_position: Vector2, knockback_speed: float, duration: float) -> void:
 	var away := global_position - source_position
 	if away.length_squared() < 0.01:
@@ -137,12 +164,15 @@ func set_camera_threat(value: float) -> void:
 func _update_pose(delta: float) -> void:
 	if character_sprite == null:
 		return
+	funny_pose_timer = maxf(funny_pose_timer - delta, 0.0)
 	var moving := velocity.length_squared() > 100.0
 	var pose := "front"
 	var face_left := false
 	if dash_timer > 0.0:
 		pose = "dash"
 		face_left = dash_direction.x < 0.0
+	elif funny_pose_timer > 0.0 and active_funny_pose != "" and _pose_texture(active_funny_pose) != null:
+		pose = active_funny_pose
 	elif invulnerable or camera_threat >= HIDE_EXPOSURE_THRESHOLD:
 		pose = "hide"
 	else:

@@ -40,6 +40,7 @@ func _run() -> void:
 	await _test_editorial_scene_and_hud()
 	await _test_stage_menu_and_progression()
 	await _test_collection_gallery()
+	await _test_ending_photo_scrapbook()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(suite_temp_save))
 	STAGE_CATALOG.save_path_override = ""
 	if failures == 0:
@@ -274,34 +275,92 @@ func _test_tourist_body_collision() -> void:
 	await process_frame
 
 func _test_elderly_follow_guide() -> void:
-	print("Elderly guide following")
+	print("Tour group 2D cluster flocking and lecture stops")
 	var player := CharacterBody2D.new()
 	get_root().add_child(player)
 	var agents: Array = []
 	var guide := TOURIST_SCRIPT.new()
-	var follower := TOURIST_SCRIPT.new()
-	agents.assign([guide, follower])
+	var follower_a := TOURIST_SCRIPT.new()
+	var follower_b := TOURIST_SCRIPT.new()
+	agents.assign([guide, follower_a, follower_b])
 	var guide_config := _spawn_config(player, "elderly", game_params.tourist_types.elderly, agents, 20)
 	guide_config.is_tour_guide = true
-	guide.position = Vector2(100, 100)
+	guide.position = Vector2(220, 220)
 	guide.setup(guide_config)
-	var follower_config := _spawn_config(player, "elderly", game_params.tourist_types.elderly, agents, 21)
-	follower_config.group_guide = guide
-	follower_config.previous_group_member = guide
-	follower.position = Vector2(64, 100)
-	follower.setup(follower_config)
+
+	var fa_config := _spawn_config(player, "elderly", game_params.tourist_types.elderly, agents, 21)
+	fa_config.group_guide = guide
+	fa_config.previous_group_member = guide
+	fa_config.group_slot_index = 1
+	fa_config.group_member_total = 6
+	follower_a.position = Vector2(180, 195)
+	follower_a.setup(fa_config)
+
+	var fb_config := _spawn_config(player, "elderly", game_params.tourist_types.elderly, agents, 22)
+	fb_config.group_guide = guide
+	fb_config.previous_group_member = follower_a
+	fb_config.group_slot_index = 3
+	fb_config.group_member_total = 6
+	follower_b.position = Vector2(190, 202)
+	follower_b.setup(fb_config)
+
 	get_root().add_child(guide)
-	get_root().add_child(follower)
+	get_root().add_child(follower_a)
+	get_root().add_child(follower_b)
 	guide.set_physics_process(false)
-	follower.set_physics_process(false)
-	_expect(follower.group_guide == guide, "elderly follower is linked to its guide")
-	_expect(follower.line_barrier != null, "elderly line remains player-blocking")
+	follower_a.set_physics_process(false)
+	follower_b.set_physics_process(false)
+
+	_expect(follower_a.group_guide == guide, "tour group follower is linked to its guide")
+	_expect(
+		follower_a.line_barrier == null and follower_a.body_collider != null,
+		"tour group uses individual body colliders instead of an invisible line wall"
+	)
+	_expect(
+		not is_equal_approx(follower_a.cluster_side_offset, follower_b.cluster_side_offset),
+		"followers receive distinct 2D lateral offsets around the guide"
+	)
+	_expect(
+		follower_a._separation_force().length() > 0.0,
+		"nearby tour groupmates maintain personal-space separation instead of stacking"
+	)
+
 	guide.path_history.assign([Vector2(0, 0), Vector2(40, 0), Vector2(40, 40)])
-	var curved_target := follower._path_target_behind(guide, 36.0)
-	_expect(curved_target.is_equal_approx(Vector2(40, 4)), "follower targets the guide's curved path instead of a fixed straight offset")
+	var curved_target := follower_a._path_target_behind(guide, 36.0)
+	_expect(curved_target.is_equal_approx(Vector2(40, 4)), "cluster spine follows the guide's curved path")
+
+	# Reaching an artwork makes the guide stop and lecture while followers fan into a viewing arc!
+	guide.global_position = guide.destination + Vector2(0.0, 50.0)
+	guide._travel_to_destination(0.016)
+	_expect(guide.is_lecturing and guide.lecture_timer > 3.0, "tour guide pauses at exhibits to give a lecture")
+	var lec_a := follower_a._compute_cluster_target(guide)
+	var lec_b := follower_b._compute_cluster_target(guide)
+	_expect(lec_a.distance_to(lec_b) > 25.0, "followers fan out into a 2D viewing arc during a guide lecture")
+
 	guide.queue_free()
-	follower.queue_free()
+	follower_a.queue_free()
+	follower_b.queue_free()
 	player.queue_free()
+	await process_frame
+
+	# Also verify spawned tour groups in Main form a real 2D cluster (non-collinear) rather than a 1D ray.
+	var game := MAIN_SCENE.instantiate()
+	get_root().add_child(game)
+	await process_frame
+	game.set_process(false)
+	for t in game.crowd_nodes:
+		t.set_physics_process(false)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var existing: Array[Vector2] = []
+	var cluster_pts: Array[Vector2] = game._sample_elderly_cluster_positions(rng, existing, 7)
+	var axis := (cluster_pts[1] - cluster_pts[0]).normalized()
+	var max_perp_spread := 0.0
+	for idx in range(2, cluster_pts.size()):
+		var rel := cluster_pts[idx] - cluster_pts[0]
+		max_perp_spread = maxf(max_perp_spread, absf(axis.cross(rel)))
+	_expect(cluster_pts.size() == 7 and max_perp_spread > 22.0, "spawned tour group forms a 2D crowd cluster rather than a straight line")
+	game.queue_free()
 	await process_frame
 
 func _test_seeded_crowd_is_reproducible() -> void:
@@ -974,6 +1033,83 @@ func _test_collection_gallery() -> void:
 	_expect(STAGE_CATALOG.discovered_count() == 0, "Reset Progress clears recorded gallery discoveries")
 	menu.queue_free()
 	await process_frame
+
+func _test_ending_photo_scrapbook() -> void:
+	print("Stage ending photo scrapbook (art photos + funny location photobombs)")
+	var all_funny_exist := true
+	for idx in 6:
+		if not ResourceLoader.exists("res://assets/player/player_funny_%d.png" % idx):
+			all_funny_exist = false
+	_expect(all_funny_exist, "all 6 funny caught-on-camera player pose sprites exist")
+
+	var player := _make_player()
+	player.trigger_funny_pose(2, 0.7)
+	player._update_pose(0.016)
+	_expect(player.current_pose == "funny_2", "getting photographed switches the player into a funny startled pose")
+	player.queue_free()
+	await process_frame
+
+	STAGE_CATALOG.selected_stage_id = "stage_2"
+	var game := MAIN_SCENE.instantiate()
+	get_root().add_child(game)
+	await process_frame
+	game.set_process(false)
+	game.player.set_physics_process(false)
+	var sample_influencer: CameraTourist = null
+	var sample_regular: CameraTourist = null
+	for member in game.crowd_nodes:
+		var t := member as CameraTourist
+		t.set_physics_process(false)
+		if t.tourist_type == "influencer" and sample_influencer == null:
+			sample_influencer = t
+		elif t.tourist_type == "regular" and sample_regular == null:
+			sample_regular = t
+
+	# Photograph 4 installations as the player.
+	for art_idx in 4:
+		var art_node: MuseumArtwork = game.attractions[art_idx].node
+		game._complete_artwork_visit(art_idx, art_node)
+	_expect(game.art_snapshots.size() == 4, "visiting artworks records 4 player exhibition photos")
+
+	# Simulate bumping into an influencer's livestream inside the Infinity Mirror Room,
+	# then getting caught by a regular DSLR tourist near Balloon Hound!
+	game.player.invulnerable = false
+	game.player.global_position = Vector2(1560.0, 460.0)
+	if sample_influencer != null:
+		sample_influencer.global_position = Vector2(1560.0, 560.0)
+	game._on_photographed(sample_influencer)
+
+	game.player.invulnerable = false
+	game.player.global_position = Vector2(1240.0, 940.0)
+	if sample_regular != null:
+		sample_regular.global_position = Vector2(1310.0, 960.0)
+	game._on_photographed(sample_regular)
+
+	_expect(game.photobomb_snapshots.size() == 2, "each camera exposure records a location photobomb snapshot")
+	_expect(
+		String(game.photobomb_snapshots[0].location) == "Inside Infinity Mirror Room"
+		and game.photobomb_snapshots[0].player_pos.is_equal_approx(Vector2(1560.0, 460.0))
+		and int(game.photobomb_snapshots[0].funny_pose_index) != int(game.photobomb_snapshots[1].funny_pose_index),
+		"photobomb snapshots capture exact world location, room context, and varied funny poses"
+	)
+
+	# Complete the stage and inspect the dual-folio Exhibition Photo Scrapbook ending page.
+	game.player.position = game.exit_position
+	game._check_level_transitions()
+	await process_frame
+	_expect(
+		game.celebration_page_root != null
+		and game.art_photo_cards.size() == 4
+		and game.photobomb_photo_cards.size() == 2,
+		"ending scrapbook page renders 4 art photo prints on the left and 2 funny photobomb Polaroids on the right"
+	)
+
+	# Clicking a Polaroid opens the enlarged PhotoLightbox inspection modal.
+	game._open_photo_lightbox(game.photobomb_snapshots[0])
+	_expect(game.celebration_lightbox != null and game.celebration_lightbox.visible, "clicking a scrapbook Polaroid opens the enlarged lightbox view")
+	game.queue_free()
+	await process_frame
+	STAGE_CATALOG.selected_stage_id = ""
 
 func _validate_stage_floor_geometry(game: Node2D, stage_label: String) -> void:
 	var all_clean := true
