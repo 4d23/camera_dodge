@@ -36,7 +36,7 @@ var detail_panel: Panel
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	progress = STAGE_CATALOG.load_progress()
-	selected_index = int(progress.get("unlocked_index", 0))
+	selected_index = 0
 	if STAGE_CATALOG.selected_stage_id != "":
 		var prev := STAGE_CATALOG.get_stage(STAGE_CATALOG.selected_stage_id)
 		if not prev.is_empty():

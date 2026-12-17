@@ -21,14 +21,19 @@ const STAGES := [
 		"lat": 48.86,
 		"lon": 2.34,
 		"title": "Musée du Louvre",
-		"subtitle": "Classical Antiquities & Grand Masters",
-		"galleries_label": "2 Floors  ·  10 Masterpieces",
-		"crowd_label": "Tour Groups & Still Cameras",
-		"description": "Slip past tour flags and DSLR lenses across honed limestone halls and herringbone painting wings.",
+		"subtitle": "Cour Carrée Antiquities & Denon Wing",
+		"galleries_label": "2 Floors  ·  Sully & Denon (10)",
+		"crowd_label": "Parisian Connoisseurs & Tour Flags",
+		"description": "Navigate the Cour Carrée antiquities courtyard, climb the Daru Staircase, and slip past the Mona Lisa partition crowd in Salle des États.",
 		"artwork_path": "res://assets/artworks/mona_lisa.jpg",
 		"landmark_path": "res://assets/globe/landmark_paris.png",
 		"theme_id": "louvre",
 		"museum_tag": "louvre",
+		"outfit_set": "paris",
+		"level_scenes": [
+			"res://levels/louvre_sully_0.tscn",
+			"res://levels/louvre_denon_1.tscn",
+		],
 		"allowed_floors": [0, 1],
 		"start_floor": 0,
 		"density_multiplier": 0.85,
@@ -46,19 +51,23 @@ const STAGES := [
 		"index": 1,
 		"numeral": "STAGE II",
 		"city": "Los Angeles",
-		"short_pin": "LA · Modern Art",
+		"short_pin": "LA · The Broad",
 		"coords_label": "34.05° N, 118.25° W  ·  LOS ANGELES, USA",
 		"lat": 34.05,
 		"lon": -118.25,
-		"title": "LA Modern Art Museum",
-		"subtitle": "Sunlit Concrete & Contemporary Installations",
-		"galleries_label": "6 Contemporary Installations",
-		"crowd_label": "Heavy Selfie-Stick Influencers",
-		"description": "Navigate sunlit concrete galleries, color-field canvases, and pop sculptures teeming with livestreamers.",
+		"title": "The Broad",
+		"subtitle": "Skylit Veil Pavilion & Infinity Mirror Room",
+		"galleries_label": "3F Veil Gallery  ·  6 Installations",
+		"crowd_label": "DTLA Gimbal Livestreamers",
+		"description": "Arrive via the Oculus core into open-plan concrete galleries, dodge gimbal vloggers in the Pop Plaza, and brave the single-door Infinity Mirror Room.",
 		"artwork_path": "res://assets/globe/preview_la.png",
 		"landmark_path": "res://assets/globe/landmark_la.png",
 		"theme_id": "la_modern",
 		"museum_tag": "la_modern",
+		"outfit_set": "la",
+		"level_scenes": [
+			"res://levels/broad_veil_0.tscn",
+		],
 		"allowed_floors": [0],
 		"start_floor": 0,
 		"density_multiplier": 1.05,
@@ -69,39 +78,7 @@ const STAGES := [
 			"influencer": 0.30,
 			"elderly": 0.18,
 		},
-		"custom_exhibits": [
-			{
-				"name": "SUNSET COLOR FIELD",
-				"room": "WEST PAVILION 01",
-				"texture_path": "res://assets/artworks/world/la_color_field.png",
-			},
-			{
-				"name": "PACIFIC SWIMMING POOL",
-				"room": "COURTYARD GALLERY 02",
-				"texture_path": "res://assets/artworks/world/la_pacific_pool.png",
-			},
-			{
-				"name": "PRIMARY GRID NO. 7",
-				"room": "NORTH SKYLIGHT 03",
-				"texture_path": "res://assets/artworks/world/la_primary_grid.png",
-			},
-			{
-				"name": "INFINITY MIRROR LANTERNS",
-				"room": "EAST OAK WING 04",
-				"texture_path": "res://assets/artworks/world/la_infinity_lanterns.png",
-			},
-			{
-				"name": "KINETIC RED MOBILE",
-				"room": "SCULPTURE TERRACE 05",
-				"texture_path": "res://assets/artworks/world/la_kinetic_mobile.png",
-			},
-			{
-				"name": "BALLOON HOUND (TANGERINE)",
-				"room": "CENTRAL ATRIUM 06",
-				"texture_path": "res://assets/artworks/world/la_balloon_hound.png",
-				"extra_position": Vector2(1200, 1480),
-			},
-		],
+		"custom_exhibits": [],
 	},
 	{
 		"id": "stage_3",
@@ -113,15 +90,20 @@ const STAGES := [
 		"lat": 40.78,
 		"lon": -73.97,
 		"title": "Natural History Museum",
-		"subtitle": "Fossil Rotunda, Meteorites & Diorama Halls",
-		"galleries_label": "6 Specimens & Diorama Halls",
-		"crowd_label": "School-Trip Kids & Flash Rush",
-		"description": "Weave around sprinting field-trip kids and flash cameras beneath towering dinosaur skeletons.",
+		"subtitle": "Ocean Life Hall, Diorama Alcoves & 4F Fossil Loop",
+		"galleries_label": "2 Floors  ·  1F Ocean & 4F Dino Loop",
+		"crowd_label": "Field-Trip Kid Packs & Flash Rush",
+		"description": "Duck into darkened 3-sided forest diorama alcoves beneath the Blue Whale, then climb to the 4th-floor oval Dinosaur Loop where school-trip kids sprint laps.",
 		"artwork_path": "res://assets/globe/preview_ny.png",
 		"landmark_path": "res://assets/globe/landmark_ny.png",
 		"theme_id": "ny_natural_history",
 		"museum_tag": "ny_natural_history",
-		"allowed_floors": [0],
+		"outfit_set": "ny",
+		"level_scenes": [
+			"res://levels/amnh_ocean_0.tscn",
+			"res://levels/amnh_fossils_1.tscn",
+		],
+		"allowed_floors": [0, 1],
 		"start_floor": 0,
 		"density_multiplier": 1.22,
 		"starting_coins": 4,
@@ -131,39 +113,7 @@ const STAGES := [
 			"influencer": 0.12,
 			"elderly": 0.18,
 		},
-		"custom_exhibits": [
-			{
-				"name": "WILLAMETTE METEORITE",
-				"room": "PLANETARY HALL 101",
-				"texture_path": "res://assets/artworks/world/ny_meteorite.png",
-			},
-			{
-				"name": "REDWOOD FOREST DIORAMA",
-				"room": "NORTH AMERICAN WING 102",
-				"texture_path": "res://assets/artworks/world/ny_redwood_diorama.png",
-			},
-			{
-				"name": "GREAT BLUE WHALE",
-				"room": "OCEAN LIFE DOME 103",
-				"texture_path": "res://assets/artworks/world/ny_blue_whale.png",
-			},
-			{
-				"name": "TRICERATOPS HORRIDUS",
-				"room": "CRETACEOUS GALLERY 104",
-				"texture_path": "res://assets/artworks/world/ny_triceratops.png",
-			},
-			{
-				"name": "EMPRESS AMETHYST GEODE",
-				"room": "HALL OF GEMS 105",
-				"texture_path": "res://assets/artworks/world/ny_amethyst_geode.png",
-			},
-			{
-				"name": "TYRANNOSAURUS REX",
-				"room": "FOSSIL ROTUNDA 106",
-				"texture_path": "res://assets/artworks/world/ny_trex_fossil.png",
-				"extra_position": Vector2(1200, 1480),
-			},
-		],
+		"custom_exhibits": [],
 	},
 ]
 
@@ -529,7 +479,7 @@ static func next_stage_id(stage_id: String) -> String:
 
 static func default_progress() -> Dictionary:
 	return {
-		"unlocked_index": 0,
+		"unlocked_index": STAGES.size() - 1,
 		"records": {},
 		"discovered": {},
 	}
@@ -546,7 +496,7 @@ static func load_progress() -> Dictionary:
 		return default_progress()
 	var data: Dictionary = parsed
 	return {
-		"unlocked_index": clampi(int(data.get("unlocked_index", 0)), 0, STAGES.size() - 1),
+		"unlocked_index": STAGES.size() - 1,
 		"records": data.get("records", {}) if data.get("records") is Dictionary else {},
 		"discovered": data.get("discovered", {}) if data.get("discovered") is Dictionary else {},
 	}
@@ -560,9 +510,8 @@ static func save_progress(progress: Dictionary) -> void:
 static func reset_progress() -> void:
 	save_progress(default_progress())
 
-static func is_stage_unlocked(index: int, progress: Dictionary = {}) -> bool:
-	var data := load_progress() if progress.is_empty() else progress
-	return index <= int(data.get("unlocked_index", 0))
+static func is_stage_unlocked(index: int, _progress: Dictionary = {}) -> bool:
+	return index >= 0 and index < STAGES.size()
 
 static func record_stage_completion(stage_id: String, art_visited: int, art_total: int, exposures: int) -> bool:
 	var stage := get_stage(stage_id)

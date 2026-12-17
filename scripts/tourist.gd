@@ -43,6 +43,7 @@ var is_tracking_player := false
 var params: Dictionary = {}
 var type_params: Dictionary = {}
 var tourist_type := "regular"
+var outfit_set := ""
 var collision_cooldown := 0.0
 var video_hit_timer := 0.0
 var kid_dash_timer := 0.0
@@ -128,6 +129,7 @@ func setup(config: Dictionary) -> void:
 	walls = config.get("walls", [])
 	params = config.get("params", {})
 	tourist_type = config.get("archetype", "regular")
+	outfit_set = String(config.get("outfit_set", ""))
 	type_params = config.get("type_params", {})
 	is_tour_guide = config.get("is_tour_guide", false)
 	group_guide = config.get("group_guide")
@@ -162,6 +164,8 @@ func setup(config: Dictionary) -> void:
 	else:
 		_set_travel_direction()
 	path_history.append(global_position)
+	if character_sprite != null:
+		_set_pose(current_pose)
 	queue_redraw()
 
 func _physics_process(delta: float) -> void:
@@ -184,11 +188,25 @@ func _art_type() -> String:
 		return "guide"
 	return tourist_type if POSE_NAMES.has(tourist_type) else "regular"
 
-static func _pose_texture(art_type: String, pose: String) -> Texture2D:
-	var key := "%s_%s" % [art_type, pose]
+static func _pose_texture(art_type: String, pose: String, city_outfit := "") -> Texture2D:
+	var key := (
+		"%s/%s_%s" % [city_outfit, art_type, pose]
+		if city_outfit != ""
+		else "%s_%s" % [art_type, pose]
+	)
 	if not pose_texture_cache.has(key):
-		var path := "res://assets/tourists/%s.png" % key
-		pose_texture_cache[key] = load(path) if ResourceLoader.exists(path) else null
+		var path := (
+			"res://assets/tourists/%s/%s_%s.png" % [city_outfit, art_type, pose]
+			if city_outfit != ""
+			else "res://assets/tourists/%s_%s.png" % [art_type, pose]
+		)
+		if ResourceLoader.exists(path):
+			pose_texture_cache[key] = load(path)
+		elif city_outfit != "":
+			var fallback := "res://assets/tourists/%s_%s.png" % [art_type, pose]
+			pose_texture_cache[key] = load(fallback) if ResourceLoader.exists(fallback) else null
+		else:
+			pose_texture_cache[key] = null
 	return pose_texture_cache[key]
 
 func _build_visuals() -> void:
@@ -248,7 +266,7 @@ func _update_pose(delta: float) -> void:
 		var frame_pose: String = cycle[step % cycle.size()]
 		if art == "guide" and pose == "front" and step % 16 == 15:
 			frame_pose = "flag"
-		if _pose_texture(art, frame_pose) != null:
+		if _pose_texture(art, frame_pose, outfit_set) != null:
 			pose = frame_pose
 		bob = -1.5 * absf(sin(walk_distance / stride * PI))
 	else:
@@ -262,7 +280,7 @@ func _directional_pose(direction: Vector2, side: String, up: String, down: Strin
 
 func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
 	var art := _art_type()
-	var texture := _pose_texture(art, pose)
+	var texture := _pose_texture(art, pose, outfit_set)
 	if texture == null:
 		character_sprite.visible = false
 		return
@@ -271,7 +289,7 @@ func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
 	var size := texture.get_size()
 	var height: float = SPRITE_HEIGHTS.get(art, 80.0)
 	# Every pose shares the front pose's pixel scale so frames never pop in size.
-	var reference := _pose_texture(art, "front")
+	var reference := _pose_texture(art, "front", outfit_set)
 	var reference_height: float = reference.get_height() if reference != null else size.y
 	var scale_factor := height / maxf(reference_height - SPRITE_FOOT_PADDING * 2.0, 1.0)
 	character_sprite.texture = texture

@@ -1,0 +1,211 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/museum_level.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/museum_wall.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/artwork.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/la_color_field.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/la_pacific_pool.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/la_primary_grid.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/la_infinity_lanterns.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/la_balloon_hound.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/la_kinetic_mobile.png" id="9"]
+[ext_resource type="Script" path="res://scripts/location_marker.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/water_shop.gd" id="11"]
+[ext_resource type="Script" path="res://scripts/ice_cream_shop.gd" id="12"]
+
+[node name="Level0" type="Node2D"]
+script = ExtResource("1")
+floor_number = 0
+plan_style = "broad_veil"
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="NorthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 95)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="SouthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 1705)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="WestBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(65, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="EastBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(2335, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="MirrorRoomNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1560, 200)
+script = ExtResource("2")
+wall_size = Vector2(450, 30)
+
+[node name="MirrorRoomWest" type="StaticBody2D" parent="Walls"]
+position = Vector2(1320, 420)
+script = ExtResource("2")
+wall_size = Vector2(30, 470)
+
+[node name="MirrorRoomEast" type="StaticBody2D" parent="Walls"]
+position = Vector2(1800, 420)
+script = ExtResource("2")
+wall_size = Vector2(30, 470)
+
+[node name="MirrorRoomDoorLeft" type="StaticBody2D" parent="Walls"]
+position = Vector2(1415, 640)
+script = ExtResource("2")
+wall_size = Vector2(160, 30)
+
+[node name="MirrorRoomDoorRight" type="StaticBody2D" parent="Walls"]
+position = Vector2(1705, 640)
+script = ExtResource("2")
+wall_size = Vector2(160, 30)
+
+[node name="VeilPartitionNW1" type="StaticBody2D" parent="Walls"]
+position = Vector2(560, 480)
+script = ExtResource("2")
+wall_size = Vector2(340, 28)
+
+[node name="VeilPartitionNW2" type="StaticBody2D" parent="Walls"]
+position = Vector2(780, 740)
+script = ExtResource("2")
+wall_size = Vector2(320, 28)
+
+[node name="VeilPartitionWestBlade" type="StaticBody2D" parent="Walls"]
+position = Vector2(520, 1020)
+script = ExtResource("2")
+wall_size = Vector2(28, 260)
+
+[node name="VeilPartitionSE1" type="StaticBody2D" parent="Walls"]
+position = Vector2(1560, 1260)
+script = ExtResource("2")
+wall_size = Vector2(340, 28)
+
+[node name="VeilPartitionSE2" type="StaticBody2D" parent="Walls"]
+position = Vector2(1890, 960)
+script = ExtResource("2")
+wall_size = Vector2(28, 300)
+
+[node name="SculptureColNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1010, 480)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="SculptureColSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1140, 1380)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="RegistrationDesk" type="StaticBody2D" parent="Walls"]
+position = Vector2(680, 1460)
+script = ExtResource("2")
+wall_size = Vector2(150, 50)
+structure_type = "registration_desk"
+visual_height = 19.0
+
+[node name="InformationKiosk" type="StaticBody2D" parent="Walls"]
+position = Vector2(930, 1020)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "information_kiosk"
+
+[node name="WaterShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(880, 280)
+script = ExtResource("11")
+
+[node name="IceCreamShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1940, 1480)
+script = ExtResource("12")
+
+[node name="Artworks" type="Node2D" parent="."]
+
+[node name="SunsetColorField" type="Node2D" parent="Artworks"]
+position = Vector2(320, 250)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "SUNSET COLOR FIELD"
+room_name = "WEST SKYLIGHT BAY · 3F"
+artwork_texture = ExtResource("4")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/SunsetColorField"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="PacificSwimmingPool" type="Node2D" parent="Artworks"]
+position = Vector2(250, 760)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "PACIFIC SWIMMING POOL"
+room_name = "WEST CANVAS WALL · 3F"
+artwork_texture = ExtResource("5")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/PacificSwimmingPool"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="InfinityMirrorLanterns" type="Node2D" parent="Artworks"]
+position = Vector2(1560, 340)
+scale = Vector2(1.3, 1.3)
+script = ExtResource("3")
+artwork_name = "INFINITY MIRROR LANTERNS"
+room_name = "INFINITY MIRROR ROOM · 3F"
+artwork_texture = ExtResource("7")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/InfinityMirrorLanterns"]
+polygon = PackedVector2Array(-48, 72, 48, 72, 48, 116, -48, 116)
+
+[node name="BalloonHound" type="Node2D" parent="Artworks"]
+position = Vector2(1240, 840)
+scale = Vector2(1.3, 1.3)
+script = ExtResource("3")
+artwork_name = "BALLOON HOUND (TANGERINE)"
+room_name = "POP SCULPTURE PLAZA · 3F"
+artwork_texture = ExtResource("8")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/BalloonHound"]
+polygon = PackedVector2Array(-48, 74, 48, 74, 48, 118, -48, 118)
+
+[node name="KineticRedMobile" type="Node2D" parent="Artworks"]
+position = Vector2(1600, 960)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "KINETIC RED MOBILE"
+room_name = "EAST ATRIUM PLAZA · 3F"
+artwork_texture = ExtResource("9")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/KineticRedMobile"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="PrimaryGrid" type="Node2D" parent="Artworks"]
+position = Vector2(2110, 420)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "PRIMARY GRID NO. 7"
+room_name = "EAST VEIL GALLERY · 3F"
+artwork_texture = ExtResource("6")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/PrimaryGrid"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="Entrance" type="Node2D" parent="Markers"]
+position = Vector2(240, 1480)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("10")
+marker_type = "Entrance"
+
+[node name="Stairs" type="Node2D" parent="Markers"]
+position = Vector2(2220, 220)
+script = ExtResource("10")
+marker_type = "Stairs"
+
+[node name="Exit" type="Node2D" parent="Markers"]
+position = Vector2(2220, 1500)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("10")
+marker_type = "Exit"

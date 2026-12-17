@@ -1,0 +1,226 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/museum_level.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/museum_wall.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/artwork.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/artworks/code_of_hammurabi.jpg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/artworks/seated_scribe.jpg" id="5"]
+[ext_resource type="Texture2D" path="res://assets/artworks/dying_slave.jpg" id="6"]
+[ext_resource type="Texture2D" path="res://assets/artworks/venus_de_milo.jpg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/artworks/great_sphinx_of_tanis.jpg" id="8"]
+[ext_resource type="Script" path="res://scripts/location_marker.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/water_shop.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/ice_cream_shop.gd" id="11"]
+
+[node name="Level0" type="Node2D"]
+script = ExtResource("1")
+floor_number = 0
+plan_style = "louvre_cour_carree"
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="NorthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 95)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="SouthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 1705)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="WestBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(65, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="EastBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(2335, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="CourNorthWest" type="StaticBody2D" parent="Walls"]
+position = Vector2(900, 480)
+script = ExtResource("2")
+wall_size = Vector2(250, 30)
+
+[node name="CourNorthEast" type="StaticBody2D" parent="Walls"]
+position = Vector2(1420, 480)
+script = ExtResource("2")
+wall_size = Vector2(250, 30)
+
+[node name="CourSouthWest" type="StaticBody2D" parent="Walls"]
+position = Vector2(900, 1320)
+script = ExtResource("2")
+wall_size = Vector2(250, 30)
+
+[node name="CourSouthEast" type="StaticBody2D" parent="Walls"]
+position = Vector2(1420, 1320)
+script = ExtResource("2")
+wall_size = Vector2(250, 30)
+
+[node name="CourWestNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(760, 615)
+script = ExtResource("2")
+wall_size = Vector2(30, 300)
+
+[node name="CourWestSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(760, 1185)
+script = ExtResource("2")
+wall_size = Vector2(30, 300)
+
+[node name="CourEastNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1560, 615)
+script = ExtResource("2")
+wall_size = Vector2(30, 300)
+
+[node name="CourEastSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1560, 1185)
+script = ExtResource("2")
+wall_size = Vector2(30, 300)
+
+[node name="WestSculptureNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(340, 560)
+script = ExtResource("2")
+wall_size = Vector2(340, 30)
+
+[node name="WestSculptureSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(340, 1240)
+script = ExtResource("2")
+wall_size = Vector2(340, 30)
+
+[node name="NorthAntiquitiesDivider" type="StaticBody2D" parent="Walls"]
+position = Vector2(1460, 240)
+script = ExtResource("2")
+wall_size = Vector2(30, 240)
+
+[node name="EastDaruNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1980, 620)
+script = ExtResource("2")
+wall_size = Vector2(360, 30)
+
+[node name="EastDaruSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1980, 1180)
+script = ExtResource("2")
+wall_size = Vector2(360, 30)
+
+[node name="CourColNW" type="StaticBody2D" parent="Walls"]
+position = Vector2(930, 650)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="CourColNE" type="StaticBody2D" parent="Walls"]
+position = Vector2(1390, 650)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="CourColSW" type="StaticBody2D" parent="Walls"]
+position = Vector2(930, 1150)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="CourColSE" type="StaticBody2D" parent="Walls"]
+position = Vector2(1390, 1150)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="RegistrationDesk" type="StaticBody2D" parent="Walls"]
+position = Vector2(340, 770)
+script = ExtResource("2")
+wall_size = Vector2(150, 50)
+structure_type = "registration_desk"
+visual_height = 19.0
+
+[node name="InformationKiosk" type="StaticBody2D" parent="Walls"]
+position = Vector2(1160, 900)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "information_kiosk"
+
+[node name="WaterShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(540, 1060)
+script = ExtResource("10")
+
+[node name="IceCreamShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1160, 1520)
+script = ExtResource("11")
+
+[node name="Artworks" type="Node2D" parent="."]
+
+[node name="CodeOfHammurabi" type="Node2D" parent="Artworks"]
+position = Vector2(340, 250)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("3")
+artwork_name = "CODE OF HAMMURABI"
+room_name = "SULLY · MESOPOTAMIA 227"
+artwork_texture = ExtResource("4")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/CodeOfHammurabi"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="GreatSphinxOfTanis" type="Node2D" parent="Artworks"]
+position = Vector2(1060, 240)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "GREAT SPHINX OF TANIS"
+room_name = "SULLY · EGYPTIAN CRYPT 338"
+artwork_texture = ExtResource("8")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/GreatSphinxOfTanis"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="SeatedScribe" type="Node2D" parent="Artworks"]
+position = Vector2(340, 1430)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("3")
+artwork_name = "THE SEATED SCRIBE"
+room_name = "SULLY · OLD KINGDOM 635"
+artwork_texture = ExtResource("5")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/SeatedScribe"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="VenusDeMilo" type="Node2D" parent="Artworks"]
+position = Vector2(1960, 260)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "VENUS DE MILO"
+room_name = "SULLY · GREEK GALLERY 345"
+artwork_texture = ExtResource("7")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/VenusDeMilo"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="DyingSlave" type="Node2D" parent="Artworks"]
+position = Vector2(1760, 1430)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("3")
+artwork_name = "DYING SLAVE"
+room_name = "RICHELIEU · SCULPTURE 403"
+artwork_texture = ExtResource("6")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/DyingSlave"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="Entrance" type="Node2D" parent="Markers"]
+position = Vector2(145, 900)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("9")
+marker_type = "Entrance"
+
+[node name="Stairs" type="Node2D" parent="Markers"]
+position = Vector2(2040, 900)
+script = ExtResource("9")
+marker_type = "Stairs"
+
+[node name="Exit" type="Node2D" parent="Markers"]
+position = Vector2(2235, 1510)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("9")
+marker_type = "Exit"

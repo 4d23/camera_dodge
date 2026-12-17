@@ -689,6 +689,23 @@ func _test_tourist_poses() -> void:
 		if absf(bottom - tourist.BODY_FOOT_OFFSET) > 2.0:
 			_expect(false, "%s sprite feet sit on its foot point" % tourist.tourist_type)
 		tourist.queue_free()
+
+	# Verify all 180 city-specific local NPC sprites (3 cities x 5 archetypes x 12 frames).
+	var all_city_sprites_exist := true
+	for city_id in ["paris", "la", "ny"]:
+		for art_type in CameraTourist.POSE_NAMES.keys():
+			var required_poses: Array = CameraTourist.POSE_NAMES[art_type] + ["side_a", "side_b", "side_c", "side_d", "back_a", "back_b"]
+			for p_name in required_poses:
+				var p_path := "res://assets/tourists/%s/%s_%s.png" % [city_id, art_type, p_name]
+				if not ResourceLoader.exists(p_path):
+					all_city_sprites_exist = false
+					printerr("Missing city sprite: ", p_path)
+	_expect(all_city_sprites_exist, "all 180 local city NPC pose and walk-cycle sprites exist for Paris, LA, and NY")
+	_expect(
+		CameraTourist._pose_texture("regular", "front", "paris") != CameraTourist._pose_texture("regular", "front", "la")
+		and CameraTourist._pose_texture("regular", "front", "la") != CameraTourist._pose_texture("regular", "front", "ny"),
+		"Paris, LA, and NY tourists load distinct city-specific outfit textures"
+	)
 	player.queue_free()
 	await process_frame
 
@@ -736,14 +753,20 @@ func _test_stage_menu_and_progression() -> void:
 	menu.globe_view.rotate_by(0.5, -0.1)
 	_expect(not menu.globe_view.earth_mesh_instance.transform.basis.is_equal_approx(before_basis), "dragging/rotating the 3D globe updates the Earth sphere orientation")
 
-	_expect(not menu.enter_button.disabled, "Stage I (Paris · Louvre) is unlocked initially")
-	menu.select_destination(1)
-	await process_frame
-	_expect(menu.enter_button.disabled and not menu.start_stage(1), "locked Stage II (Los Angeles) cannot be launched before completing Stage I")
+	_expect(
+		STAGE_CATALOG.is_stage_unlocked(0)
+		and STAGE_CATALOG.is_stage_unlocked(1)
+		and STAGE_CATALOG.is_stage_unlocked(2),
+		"all three world destinations (Paris, Los Angeles, and New York) are unlocked from the beginning"
+	)
+	for dest_idx in 3:
+		menu.select_destination(dest_idx)
+		await process_frame
+		_expect(not menu.enter_button.disabled, "Stage %d Enter Museum button is enabled from the start" % (dest_idx + 1))
 	menu.queue_free()
 	await process_frame
 
-	# Launch Stage I (Paris · Musée du Louvre, 2 floors, 10 masterpieces) and verify sequential unlock.
+	# Launch Stage I (Paris · Musée du Louvre: Cour Carrée + Denon Wing, 2 floors, 10 masterpieces).
 	STAGE_CATALOG.selected_stage_id = "stage_1"
 	var stage1 := MAIN_SCENE.instantiate()
 	get_root().add_child(stage1)
@@ -752,16 +775,31 @@ func _test_stage_menu_and_progression() -> void:
 	stage1.player.set_physics_process(false)
 	for tourist in stage1.crowd_nodes:
 		tourist.set_physics_process(false)
-	_expect(stage1.current_floor == 0 and stage1.attractions.size() == 10 and stage1.get_node("Level0").theme_id == "louvre", "Stage I loads Paris Louvre theme with 2 floors and 10 masterpieces")
+	_expect(
+		stage1.current_floor == 0
+		and stage1.attractions.size() == 10
+		and stage1.get_node("Level0").plan_style == "louvre_cour_carree"
+		and stage1.get_node("Level1").plan_style == "louvre_denon",
+		"Stage I loads Louvre Cour Carrée (0F) and Denon Wing / Salle des États (1F) real floor plans"
+	)
+	_expect(
+		stage1.get_node_or_null("Level1/Walls/MonaLisaCentralPartition") != null,
+		"Louvre Level 1 Salle des États includes Mona Lisa's freestanding central partition wall"
+	)
+	_expect(
+		not stage1.crowd_nodes.is_empty() and (stage1.crowd_nodes[0] as CameraTourist).outfit_set == "paris",
+		"Paris Louvre stage dresses tourists in the local 'paris' outfit set"
+	)
+	_validate_stage_floor_geometry(stage1, "Paris Louvre")
 	_expect(stage1.menu_button != null and stage1.menu_button.focus_mode == Control.FOCUS_NONE, "in-game HUD has a Menu button that cannot steal Space-dash focus")
 	stage1.visited_attractions.fill(true)
 	stage1.player.position = stage1.exit_position
 	stage1._check_level_transitions()
-	_expect(stage1.game_over and STAGE_CATALOG.is_stage_unlocked(1) and not STAGE_CATALOG.is_stage_unlocked(2), "completing Paris unlocks Los Angeles while New York remains locked")
+	_expect(stage1.game_over and bool(STAGE_CATALOG.load_progress().records.get("stage_1", {}).get("completed", false)), "completing Paris records Stage I visit stats")
 	stage1.queue_free()
 	await process_frame
 
-	# Launch Stage II (Los Angeles · LA Modern Art Museum, 1 floor, 6 installations).
+	# Launch Stage II (Los Angeles · The Broad, 1 floor, 6 installations + enclosed Infinity Mirror Room).
 	STAGE_CATALOG.selected_stage_id = "stage_2"
 	var stage2 := MAIN_SCENE.instantiate()
 	get_root().add_child(stage2)
@@ -770,7 +808,18 @@ func _test_stage_menu_and_progression() -> void:
 	stage2.player.set_physics_process(false)
 	for tourist in stage2.crowd_nodes:
 		tourist.set_physics_process(false)
-	_expect(stage2.current_floor == 0 and stage2.attractions.size() == 6 and stage2.get_node("Level0").theme_id == "la_modern", "Stage II loads LA Modern Art theme with 6 contemporary installations")
+	_expect(
+		stage2.current_floor == 0
+		and stage2.attractions.size() == 6
+		and stage2.get_node("Level0").plan_style == "broad_veil"
+		and stage2.get_node_or_null("Level0/Walls/MirrorRoomNorth") != null,
+		"Stage II loads The Broad 3F Veil Gallery floor plan with the enclosed Infinity Mirror Room"
+	)
+	_expect(
+		not stage2.crowd_nodes.is_empty() and (stage2.crowd_nodes[0] as CameraTourist).outfit_set == "la",
+		"Los Angeles Broad stage dresses tourists in the local 'la' outfit set"
+	)
+	_validate_stage_floor_geometry(stage2, "LA The Broad")
 	stage2.player.position = stage2.stairs_position
 	stage2._check_level_transitions()
 	_expect(stage2.current_floor == 0, "stairs are closed during single-floor Los Angeles stage")
@@ -779,11 +828,11 @@ func _test_stage_menu_and_progression() -> void:
 	_expect(STAGE_CATALOG.is_discovered("SUNSET COLOR FIELD"), "visiting an LA installation records it in the world archive")
 	stage2.player.position = stage2.exit_position
 	stage2._check_level_transitions()
-	_expect(stage2.game_over and STAGE_CATALOG.is_stage_unlocked(2), "completing Los Angeles unlocks New York (Natural History Museum)")
+	_expect(stage2.game_over and bool(STAGE_CATALOG.load_progress().records.get("stage_2", {}).get("completed", false)), "completing Los Angeles records Stage II visit stats")
 	stage2.queue_free()
 	await process_frame
 
-	# Launch Stage III (New York · Natural History Museum, 1 floor, 6 specimens & dioramas).
+	# Launch Stage III (New York · Natural History Museum: 1F Ocean/Dioramas/Gems + 4F Dinosaur Fossil Loop).
 	STAGE_CATALOG.selected_stage_id = "stage_3"
 	var stage3 := MAIN_SCENE.instantiate()
 	get_root().add_child(stage3)
@@ -792,26 +841,47 @@ func _test_stage_menu_and_progression() -> void:
 	stage3.player.set_physics_process(false)
 	for tourist in stage3.crowd_nodes:
 		tourist.set_physics_process(false)
-	var has_trex := false
+	var has_trex_on_4f := false
 	for attr in stage3.attractions:
-		if String(attr.name) == "TYRANNOSAURUS REX":
-			has_trex = true
-	_expect(stage3.attractions.size() == 6 and stage3.get_node("Level0").theme_id == "ny_natural_history" and has_trex, "Stage III loads New York Natural History theme with T. rex centerpiece")
+		if String(attr.name) == "TYRANNOSAURUS REX" and int(attr.floor) == 1:
+			has_trex_on_4f = true
+	_expect(
+		stage3.attractions.size() == 6
+		and stage3.get_node("Level0").plan_style == "amnh_ocean"
+		and stage3.get_node("Level1").plan_style == "amnh_fossil_loop"
+		and has_trex_on_4f,
+		"Stage III loads AMNH 1F Ocean/Diorama Alcoves and 4F Dinosaur Fossil Loop with T. rex"
+	)
+	_expect(
+		not stage3.crowd_nodes.is_empty() and (stage3.crowd_nodes[0] as CameraTourist).outfit_set == "ny",
+		"New York Natural History stage dresses tourists in the local 'ny' outfit set"
+	)
+	_validate_stage_floor_geometry(stage3, "NY Natural History")
+	# Test riding the North Rotunda stairs up to the 4F Dinosaur Fossil Loop!
+	stage3.player.global_position = stage3.stairs_position
+	stage3._switch_floor()
+	await process_frame
+	for tourist in stage3.crowd_nodes:
+		tourist.set_physics_process(false)
+	_expect(
+		stage3.current_floor == 1 and not stage3._inside_wall(stage3.player.global_position),
+		"climbing AMNH Rotunda stairs places player cleanly onto the 4F Dinosaur Fossil Loop"
+	)
 	stage3.queue_free()
 	await process_frame
 
-	# Verify Reset Progress on StageMenu locks Stages II & III again.
+	# Verify Reset Progress clears visit records while keeping all destinations open.
 	var unlocked_menu := MENU_SCENE.instantiate()
 	get_root().add_child(unlocked_menu)
 	await process_frame
-	unlocked_menu.select_destination(2)
-	await process_frame
-	_expect(not unlocked_menu.enter_button.disabled, "Stage III Enter Museum button is enabled on the dossier card after unlocking")
 	unlocked_menu._on_reset_pressed()
 	await process_frame
-	unlocked_menu.select_destination(1)
+	unlocked_menu.select_destination(2)
 	await process_frame
-	_expect(unlocked_menu.enter_button.disabled and not STAGE_CATALOG.is_stage_unlocked(1) and not STAGE_CATALOG.is_stage_unlocked(2), "Reset Progress re-locks Los Angeles and New York")
+	_expect(
+		not unlocked_menu.enter_button.disabled and STAGE_CATALOG.load_progress().records.is_empty(),
+		"Reset Progress clears visit records while keeping all destinations unlocked"
+	)
 	unlocked_menu.queue_free()
 	await process_frame
 	STAGE_CATALOG.selected_stage_id = ""
@@ -904,6 +974,28 @@ func _test_collection_gallery() -> void:
 	_expect(STAGE_CATALOG.discovered_count() == 0, "Reset Progress clears recorded gallery discoveries")
 	menu.queue_free()
 	await process_frame
+
+func _validate_stage_floor_geometry(game: Node2D, stage_label: String) -> void:
+	var all_clean := true
+	for floor_index in game.allowed_floors:
+		var level: MuseumLevel = game.get_node("Level%d" % floor_index)
+		var walls_node := level.get_node("Walls")
+		var wall_rects := level.wall_rects()
+		for wall in walls_node.get_children():
+			for child in wall.get_children():
+				if child is StaticBody2D:
+					all_clean = false
+		for rect: Rect2 in wall_rects:
+			if not Rect2(Vector2.ZERO, game.WORLD_SIZE).intersects(rect):
+				all_clean = false
+		for art: MuseumArtwork in level.artwork_nodes():
+			var view_pt := art.viewing_position()
+			if not art.contains_world_point(view_pt):
+				all_clean = false
+			for rect: Rect2 in wall_rects:
+				if rect.grow(14.0).has_point(view_pt):
+					all_clean = false
+	_expect(all_clean, "%s real floor plan(s) have valid walls and unobstructed viewing mats" % stage_label)
 
 func _respawn_and_capture(game: Node2D) -> Array:
 	for tourist in game.crowd_nodes:

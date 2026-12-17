@@ -1,0 +1,189 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/museum_level.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/museum_wall.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/artwork.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/ny_blue_whale.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/ny_redwood_diorama.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/ny_amethyst_geode.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/ny_meteorite.png" id="7"]
+[ext_resource type="Script" path="res://scripts/location_marker.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/water_shop.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/ice_cream_shop.gd" id="10"]
+
+[node name="Level0" type="Node2D"]
+script = ExtResource("1")
+floor_number = 0
+plan_style = "amnh_ocean"
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="NorthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 95)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="SouthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 1705)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="WestBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(65, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="EastBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(2335, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="RotundaColNW" type="StaticBody2D" parent="Walls"]
+position = Vector2(300, 680)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="RotundaColNE" type="StaticBody2D" parent="Walls"]
+position = Vector2(550, 680)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="RotundaColSW" type="StaticBody2D" parent="Walls"]
+position = Vector2(300, 1120)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="RotundaColSE" type="StaticBody2D" parent="Walls"]
+position = Vector2(550, 1120)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="NorthAlcoveDivA" type="StaticBody2D" parent="Walls"]
+position = Vector2(840, 280)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="NorthAlcoveDivB" type="StaticBody2D" parent="Walls"]
+position = Vector2(1250, 280)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="NorthAlcoveDivC" type="StaticBody2D" parent="Walls"]
+position = Vector2(1660, 280)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="SouthAlcoveDivA" type="StaticBody2D" parent="Walls"]
+position = Vector2(840, 1520)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="SouthAlcoveDivB" type="StaticBody2D" parent="Walls"]
+position = Vector2(1250, 1520)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="SouthAlcoveDivC" type="StaticBody2D" parent="Walls"]
+position = Vector2(1660, 1520)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="GemsVaultNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1760, 520)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="GemsVaultSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1760, 1280)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="RegistrationDesk" type="StaticBody2D" parent="Walls"]
+position = Vector2(425, 900)
+script = ExtResource("2")
+wall_size = Vector2(150, 50)
+structure_type = "registration_desk"
+visual_height = 19.0
+
+[node name="InformationKiosk" type="StaticBody2D" parent="Walls"]
+position = Vector2(760, 900)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "information_kiosk"
+
+[node name="WaterShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1455, 290)
+script = ExtResource("9")
+
+[node name="IceCreamShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1045, 1510)
+script = ExtResource("10")
+
+[node name="Artworks" type="Node2D" parent="."]
+
+[node name="GreatBlueWhale" type="Node2D" parent="Artworks"]
+position = Vector2(1260, 810)
+scale = Vector2(1.38, 1.38)
+script = ExtResource("3")
+artwork_name = "GREAT BLUE WHALE"
+room_name = "MILSTEIN HALL OF OCEAN LIFE · 1F"
+artwork_texture = ExtResource("4")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/GreatBlueWhale"]
+polygon = PackedVector2Array(-48, 74, 48, 74, 48, 118, -48, 118)
+
+[node name="RedwoodForestDiorama" type="Node2D" parent="Artworks"]
+position = Vector2(1045, 240)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "REDWOOD FOREST DIORAMA"
+room_name = "NORTH AMERICAN FORESTS ALCOVE · 1F"
+artwork_texture = ExtResource("5")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/RedwoodForestDiorama"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="EmpressAmethystGeode" type="Node2D" parent="Artworks"]
+position = Vector2(2050, 480)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "EMPRESS AMETHYST GEODE"
+room_name = "MIGNONE HALL OF GEMS · 1F"
+artwork_texture = ExtResource("6")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/EmpressAmethystGeode"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="WillametteMeteorite" type="Node2D" parent="Artworks"]
+position = Vector2(2050, 1220)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "WILLAMETTE METEORITE"
+room_name = "ARTHUR ROSS METEORITE HALL · 1F"
+artwork_texture = ExtResource("7")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/WillametteMeteorite"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="Entrance" type="Node2D" parent="Markers"]
+position = Vector2(145, 900)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("8")
+marker_type = "Entrance"
+
+[node name="Stairs" type="Node2D" parent="Markers"]
+position = Vector2(440, 260)
+script = ExtResource("8")
+marker_type = "Stairs"
+
+[node name="Exit" type="Node2D" parent="Markers"]
+position = Vector2(440, 1520)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("8")
+marker_type = "Exit"

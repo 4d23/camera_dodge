@@ -1,0 +1,170 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/museum_level.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/museum_wall.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/artwork.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/artworks/mona_lisa.jpg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/artworks/liberty_leading_the_people.jpg" id="5"]
+[ext_resource type="Texture2D" path="res://assets/artworks/winged_victory.jpg" id="6"]
+[ext_resource type="Texture2D" path="res://assets/artworks/coronation_of_napoleon.jpg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/artworks/raft_of_the_medusa.jpg" id="8"]
+[ext_resource type="Script" path="res://scripts/location_marker.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/water_shop.gd" id="10"]
+
+[node name="Level1" type="Node2D"]
+script = ExtResource("1")
+floor_number = 1
+plan_style = "louvre_denon"
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="NorthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 95)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="SouthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 1705)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="WestBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(65, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="EastBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(2335, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="GrandeNorthWest" type="StaticBody2D" parent="Walls"]
+position = Vector2(330, 680)
+script = ExtResource("2")
+wall_size = Vector2(460, 30)
+
+[node name="GrandeNorthEast" type="StaticBody2D" parent="Walls"]
+position = Vector2(910, 680)
+script = ExtResource("2")
+wall_size = Vector2(300, 30)
+
+[node name="GrandeSouthWest" type="StaticBody2D" parent="Walls"]
+position = Vector2(330, 1120)
+script = ExtResource("2")
+wall_size = Vector2(460, 30)
+
+[node name="GrandeSouthEast" type="StaticBody2D" parent="Walls"]
+position = Vector2(910, 1120)
+script = ExtResource("2")
+wall_size = Vector2(300, 30)
+
+[node name="SalleWestNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1075, 395)
+script = ExtResource("2")
+wall_size = Vector2(32, 540)
+
+[node name="SalleWestSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1075, 1405)
+script = ExtResource("2")
+wall_size = Vector2(32, 540)
+
+[node name="SalleEastNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1745, 395)
+script = ExtResource("2")
+wall_size = Vector2(32, 540)
+
+[node name="SalleEastSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1745, 1405)
+script = ExtResource("2")
+wall_size = Vector2(32, 540)
+
+[node name="MonaLisaCentralPartition" type="StaticBody2D" parent="Walls"]
+position = Vector2(1410, 740)
+script = ExtResource("2")
+wall_size = Vector2(310, 38)
+
+[node name="DaruColNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1890, 710)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="DaruColSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(1890, 1090)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="InformationKiosk" type="StaticBody2D" parent="Walls"]
+position = Vector2(690, 900)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "information_kiosk"
+
+[node name="WaterShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1410, 310)
+script = ExtResource("10")
+
+[node name="Artworks" type="Node2D" parent="."]
+
+[node name="MonaLisa" type="Node2D" parent="Artworks"]
+position = Vector2(1410, 855)
+scale = Vector2(1.45, 1.45)
+script = ExtResource("3")
+artwork_name = "MONA LISA"
+room_name = "DENON · SALLE DES ÉTATS 711"
+artwork_texture = ExtResource("4")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/MonaLisa"]
+polygon = PackedVector2Array(-48, 74, 48, 74, 48, 118, -48, 118)
+
+[node name="WingedVictory" type="Node2D" parent="Artworks"]
+position = Vector2(2040, 260)
+scale = Vector2(1.4, 1.4)
+script = ExtResource("3")
+artwork_name = "WINGED VICTORY"
+room_name = "DENON · DARU LANDING 703"
+artwork_texture = ExtResource("6")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/WingedVictory"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="CoronationOfNapoleon" type="Node2D" parent="Artworks"]
+position = Vector2(2050, 1410)
+scale = Vector2(1.4, 1.4)
+script = ExtResource("3")
+artwork_name = "CORONATION OF NAPOLEON"
+room_name = "DENON · SALLE DARU 702"
+artwork_texture = ExtResource("7")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/CoronationOfNapoleon"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="LibertyLeadingThePeople" type="Node2D" parent="Artworks"]
+position = Vector2(480, 260)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "LIBERTY LEADING THE PEOPLE"
+room_name = "DENON · SALLE MOLLIEN 700"
+artwork_texture = ExtResource("5")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/LibertyLeadingThePeople"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="RaftOfTheMedusa" type="Node2D" parent="Artworks"]
+position = Vector2(480, 1420)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "RAFT OF THE MEDUSA"
+room_name = "DENON · SALLE MOLLIEN 700B"
+artwork_texture = ExtResource("8")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/RaftOfTheMedusa"]
+polygon = PackedVector2Array(-46, 70, 46, 70, 46, 114, -46, 114)
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="Stairs" type="Node2D" parent="Markers"]
+position = Vector2(2040, 900)
+script = ExtResource("9")
+marker_type = "Stairs"

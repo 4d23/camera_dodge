@@ -2,6 +2,7 @@
 class_name MuseumLevel
 extends Node2D
 
+const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
 const WORLD_RECT := Rect2(Vector2.ZERO, Vector2(2400, 1800))
 const FLOOR_RECT := Rect2(80, 110, 2240, 1580)
 const WEST_WING := Rect2(80, 110, 610, 1580)
@@ -11,6 +12,10 @@ const EAST_WING := Rect2(1492, 110, 828, 1580)
 @export var floor_number := 0:
 	set(value):
 		floor_number = value
+		queue_redraw()
+@export var plan_style := "":
+	set(value):
+		plan_style = value
 		queue_redraw()
 
 var theme_id := "louvre"
@@ -51,6 +56,22 @@ func artwork_nodes() -> Array[MuseumArtwork]:
 	return result
 
 func _draw() -> void:
+	match plan_style:
+		"louvre_cour_carree":
+			_draw_louvre_cour_carree()
+			return
+		"louvre_denon":
+			_draw_louvre_denon()
+			return
+		"broad_veil":
+			_draw_broad_veil_floor()
+			return
+		"amnh_ocean":
+			_draw_amnh_ocean_floor()
+			return
+		"amnh_fossil_loop":
+			_draw_amnh_fossil_loop_floor()
+			return
 	if theme_id == "la_modern":
 		_draw_la_modern_floor()
 		return
@@ -245,3 +266,187 @@ func _draw_terrazzo_wing(wing: Rect2, base_color: Color, bay_size: float) -> voi
 		draw_line(Vector2(wing.position.x, y), Vector2(wing.end.x, y), brass, 1.4)
 		y += bay_size
 	draw_rect(wing.grow(-12.0), Color("#A88D54"), false, 1.6)
+
+func _draw_floor_inscription(text: String, center: Vector2, col: Color, fsize := 13) -> void:
+	var font: Font = SERIF_FONT if SERIF_FONT != null else ThemeDB.fallback_font
+	var tsize := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+	draw_string(font, center + Vector2(-tsize.x * 0.5, tsize.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
+
+func _draw_louvre_cour_carree() -> void:
+	draw_rect(WORLD_RECT, Color("#DDD5C5"))
+	draw_rect(FLOOR_RECT, Color("#EAE3D4"))
+	# Surrounding Egyptian & Mesopotamian honed limestone sculpture halls + East Daru parquet wing.
+	_draw_limestone_wing(Rect2(80, 110, 1660, 1580), Color("#F2ECE0"), 150.0)
+	_draw_parquet_wing(Rect2(1740, 110, 580, 1580))
+
+	# Central Cour Carrée sunlit stone courtyard (x=760..1560, y=480..1320).
+	var cour := Rect2(760, 480, 800, 840)
+	draw_rect(cour, Color("#E7DFCA"))
+	draw_rect(cour.grow(-22.0), Color("#EFE8D6"))
+	draw_rect(cour.grow(-22.0), Color(0.62, 0.56, 0.46, 0.45), false, 2.0)
+	draw_rect(cour.grow(-34.0), Color(0.62, 0.56, 0.46, 0.26), false, 1.0)
+	# Courtyard compass & fountain octagon medallion around the central kiosk.
+	var cc := Vector2(1160.0, 900.0)
+	draw_arc(cc, 148.0, 0.0, TAU, 64, Color(0.62, 0.55, 0.44, 0.36), 2.0)
+	draw_arc(cc, 108.0, 0.0, TAU, 64, Color(0.62, 0.55, 0.44, 0.28), 1.4)
+	_draw_floor_inscription("COUR CARRÉE  ·  ANTIQUITIES", Vector2(1160.0, 710.0), Color(0.46, 0.41, 0.33, 0.55), 13)
+	_draw_floor_inscription("DARU VESTIBULE", Vector2(2020.0, 780.0), Color(0.46, 0.39, 0.30, 0.50), 12)
+
+func _draw_louvre_denon() -> void:
+	draw_rect(WORLD_RECT, Color("#DDD5C5"))
+	draw_rect(FLOOR_RECT, Color("#EAE0CC"))
+	# Herringbone parquet across the Grande Galerie & Salle des États, honed limestone on the Daru Landing.
+	_draw_parquet_wing(Rect2(80, 110, 1660, 1580))
+	_draw_limestone_wing(Rect2(1740, 110, 580, 940), Color("#F2EDE1"), 150.0)
+	_draw_parquet_wing(Rect2(1740, 1050, 580, 640))
+
+	# Long Grande Galerie crimson-and-gold runner spine (x=120..1060, y=820..980).
+	var runner := Rect2(140.0, 842.0, 900.0, 116.0)
+	draw_rect(runner, Color(0.54, 0.22, 0.27, 0.14))
+	draw_rect(runner, Color(0.68, 0.55, 0.33, 0.42), false, 1.8)
+	draw_rect(runner.grow(-7.0), Color(0.54, 0.22, 0.27, 0.24), false, 1.0)
+	_draw_floor_inscription("GRANDE GALERIE", Vector2(450.0, 900.0), Color(0.45, 0.34, 0.26, 0.58), 14)
+
+	# Salle des États royal parquet inlay framing Mona Lisa's central partition.
+	var salle := Rect2(1110.0, 300.0, 600.0, 1200.0)
+	draw_rect(salle, Color(0.95, 0.91, 0.83, 0.35))
+	draw_rect(salle, Color(0.66, 0.53, 0.31, 0.45), false, 2.0)
+	_draw_floor_inscription("SALLE DES ÉTATS", Vector2(1410.0, 590.0), Color(0.46, 0.37, 0.26, 0.58), 14)
+
+func _draw_broad_veil_floor() -> void:
+	draw_rect(WORLD_RECT, Color("#CFD4D8"))
+	draw_rect(FLOOR_RECT, Color("#E4E7E9"))
+	_draw_concrete_wing(FLOOR_RECT, Color("#E6E9EB"), 190.0)
+
+	# Signature Broad "Veil" cellular honeycomb skylight light-patches diagonally across the 3rd floor.
+	var skylight_col := Color(1.0, 0.995, 0.97, 0.30)
+	var skylight_rim := Color(0.70, 0.74, 0.78, 0.22)
+	for row in 5:
+		for col in 6:
+			var cx := 340.0 + col * 290.0 + (row % 2) * 140.0
+			var cy := 280.0 + row * 290.0
+			# Skip inside the darkened Infinity Mirror Room (1320..1800, 200..640).
+			if cx > 1240.0 and cx < 1880.0 and cy < 720.0:
+				continue
+			var cell := PackedVector2Array([
+				Vector2(cx - 56.0, cy - 32.0),
+				Vector2(cx + 12.0, cy - 48.0),
+				Vector2(cx + 68.0, cy - 8.0),
+				Vector2(cx + 48.0, cy + 36.0),
+				Vector2(cx - 22.0, cy + 48.0),
+				Vector2(cx - 68.0, cy + 12.0),
+			])
+			draw_colored_polygon(cell, skylight_col)
+			var loop := cell.duplicate()
+			loop.append(cell[0])
+			draw_polyline(loop, skylight_rim, 1.1)
+
+	# SW Sculptural Oculus Escalator Core inlay around entrance arrival (center ~ 390, 1410).
+	var oculus_c := Vector2(390.0, 1410.0)
+	draw_circle(oculus_c, 155.0, Color("#D7DCE0"))
+	draw_arc(oculus_c, 155.0, 0.0, TAU, 64, Color("#9BA3AB"), 2.2)
+	draw_circle(oculus_c, 112.0, Color("#ECEFF1"))
+	draw_arc(oculus_c, 112.0, 0.0, TAU, 48, Color("#B0B7BF"), 1.4)
+	for step_i in range(-3, 4):
+		var sy := oculus_c.y + step_i * 18.0
+		draw_line(Vector2(oculus_c.x - 68.0, sy), Vector2(oculus_c.x + 68.0, sy), Color(0.54, 0.58, 0.63, 0.40), 2.0)
+	_draw_floor_inscription("OCULUS CORE", oculus_c + Vector2(0.0, -126.0), Color(0.35, 0.39, 0.44, 0.62), 11)
+
+	# Central 360° Pop Sculpture Plaza concentric concrete rings.
+	var plaza_c := Vector2(1280.0, 920.0)
+	draw_arc(plaza_c, 250.0, 0.0, TAU, 72, Color(0.55, 0.59, 0.63, 0.35), 1.8)
+	draw_arc(plaza_c, 175.0, 0.0, TAU, 64, Color(0.55, 0.59, 0.63, 0.25), 1.2)
+	_draw_floor_inscription("POP SCULPTURE PLAZA", plaza_c + Vector2(0.0, 215.0), Color(0.36, 0.40, 0.45, 0.55), 12)
+
+	# Enclosed darkened Kusama Infinity Mirror Room floor (x=1320..1800, y=200..640).
+	var mirror_room := Rect2(1320.0, 200.0, 480.0, 440.0)
+	draw_rect(mirror_room, Color("#181B26"))
+	draw_rect(mirror_room.grow(-10.0), Color(0.45, 0.42, 0.58, 0.35), false, 1.2)
+	# Deterministic starry lantern reflections across the dark mirror floor.
+	var lantern_cols := [Color(1.0, 0.84, 0.46, 0.85), Color(1.0, 0.68, 0.52, 0.78), Color(0.92, 0.94, 1.0, 0.72)]
+	for i in 46:
+		var lx := mirror_room.position.x + 28.0 + fmod(float(i * 97 + 31), mirror_room.size.x - 56.0)
+		var ly := mirror_room.position.y + 26.0 + fmod(float(i * 73 + 19), mirror_room.size.y - 52.0)
+		var lr := 2.0 + float(i % 3) * 1.1
+		var lc: Color = lantern_cols[i % 3]
+		draw_circle(Vector2(lx, ly), lr * 2.4, Color(lc.r, lc.g, lc.b, 0.16))
+		draw_circle(Vector2(lx, ly), lr, lc)
+	_draw_floor_inscription("INFINITY MIRROR ROOM", Vector2(1560.0, 558.0), Color(0.92, 0.86, 0.72, 0.72), 11)
+
+func _draw_amnh_ocean_floor() -> void:
+	draw_rect(WORLD_RECT, Color("#C9BDA8"))
+	draw_rect(FLOOR_RECT, Color("#E8E0CE"))
+	_draw_terrazzo_wing(FLOOR_RECT, Color("#EBE3D3"), 180.0)
+
+	# 1. West Circular Theodore Roosevelt Rotunda (center = 420, 900).
+	var rot_c := Vector2(420.0, 900.0)
+	draw_circle(rot_c, 265.0, Color("#F1EAD9"))
+	draw_arc(rot_c, 265.0, 0.0, TAU, 72, Color("#A68B52"), 2.4)
+	draw_arc(rot_c, 245.0, 0.0, TAU, 72, Color(0.65, 0.54, 0.32, 0.45), 1.2)
+	draw_arc(rot_c, 110.0, 0.0, TAU, 48, Color(0.65, 0.54, 0.32, 0.42), 1.5)
+	_draw_floor_inscription("ROOSEVELT ROTUNDA", rot_c + Vector2(0.0, 175.0), Color(0.42, 0.34, 0.23, 0.62), 13)
+
+	# 2. Recessed North & South Forest Diorama Alcoves (darkened walnut/cedar stealth bays).
+	for bay_rect in [
+		Rect2(840.0, 110.0, 410.0, 340.0),
+		Rect2(1250.0, 110.0, 410.0, 340.0),
+		Rect2(840.0, 1350.0, 410.0, 340.0),
+		Rect2(1250.0, 1350.0, 410.0, 340.0),
+	]:
+		draw_rect(bay_rect, Color("#D6CBB8"))
+		draw_rect(bay_rect.grow(-8.0), Color(0.44, 0.35, 0.24, 0.35), false, 1.4)
+
+	# 3. Central Milstein Hall of Ocean Life sunken oceanic terrazzo well + overhead Blue Whale silhouette!
+	var ocean := Rect2(820.0, 490.0, 880.0, 820.0)
+	draw_rect(ocean, Color("#C6D7D8"))
+	draw_rect(ocean.grow(-14.0), Color("#BBD0D2"))
+	draw_rect(ocean, Color("#8A7648"), false, 2.2)
+	draw_rect(ocean.grow(-14.0), Color(0.42, 0.53, 0.56, 0.45), false, 1.2)
+	# Subtle 94-foot overhead Blue Whale shadow cast across the Ocean Life floor.
+	var wc := Vector2(1260.0, 955.0)
+	var whale_shadow := PackedVector2Array([
+		wc + Vector2(-310.0, -4.0),
+		wc + Vector2(-240.0, -42.0),
+		wc + Vector2(-80.0, -56.0),
+		wc + Vector2(95.0, -34.0),
+		wc + Vector2(235.0, -10.0),
+		wc + Vector2(305.0, -54.0),
+		wc + Vector2(280.0, -2.0),
+		wc + Vector2(305.0, 52.0),
+		wc + Vector2(235.0, 12.0),
+		wc + Vector2(105.0, 38.0),
+		wc + Vector2(-35.0, 92.0),
+		wc + Vector2(-75.0, 54.0),
+		wc + Vector2(-235.0, 40.0),
+	])
+	draw_colored_polygon(whale_shadow, Color(0.24, 0.38, 0.44, 0.16))
+	_draw_floor_inscription("MILSTEIN HALL OF OCEAN LIFE", Vector2(1260.0, 535.0), Color(0.26, 0.38, 0.42, 0.68), 13)
+
+	# 4. East Mignone Hall of Gems & Meteorites Vault.
+	var vault := Rect2(1760.0, 350.0, 540.0, 1100.0)
+	draw_rect(vault, Color("#DAD2C2"))
+	draw_rect(vault.grow(-10.0), Color("#A68B52"), false, 1.6)
+	_draw_floor_inscription("HALL OF GEMS & METEORITES", Vector2(2030.0, 900.0), Color(0.40, 0.34, 0.25, 0.60), 12)
+
+func _draw_amnh_fossil_loop_floor() -> void:
+	draw_rect(WORLD_RECT, Color("#C9BDA8"))
+	draw_rect(FLOOR_RECT, Color("#E7DFCE"))
+	_draw_terrazzo_wing(FLOOR_RECT, Color("#EAE2D1"), 180.0)
+
+	# Outer Oval Racetrack Promenade around the 4th-Floor Fossil Halls.
+	var track_outer := Rect2(180.0, 220.0, 2040.0, 1360.0)
+	var track_inner := Rect2(540.0, 480.0, 1320.0, 840.0)
+	draw_rect(track_outer, Color(0.95, 0.92, 0.85, 0.55))
+	draw_rect(track_outer, Color("#A68B52"), false, 2.2)
+	draw_rect(track_inner, Color("#E5DCC8"))
+	draw_rect(track_inner, Color(0.65, 0.54, 0.32, 0.45), false, 1.5)
+
+	# Two Fossil Island Podiums (West: Saurischian / T. rex; East: Ornithischian / Triceratops).
+	var saur_podium := Rect2(646.0, 576.0, 448.0, 560.0)
+	var orni_podium := Rect2(1386.0, 576.0, 448.0, 560.0)
+	for pod in [saur_podium, orni_podium]:
+		draw_rect(pod, Color("#D8CEBA"))
+		draw_rect(pod.grow(-10.0), Color("#7D6344"), false, 1.8)
+	_draw_floor_inscription("HALL OF SAURISCHIAN DINOSAURS", Vector2(870.0, 625.0), Color(0.38, 0.30, 0.20, 0.65), 11)
+	_draw_floor_inscription("HALL OF ORNITHISCHIAN DINOSAURS", Vector2(1610.0, 625.0), Color(0.38, 0.30, 0.20, 0.65), 11)
+	_draw_floor_inscription("4F  ·  DINOSAUR FOSSIL LOOP", Vector2(1240.0, 355.0), Color(0.42, 0.34, 0.22, 0.62), 14)

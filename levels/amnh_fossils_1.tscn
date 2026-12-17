@@ -1,0 +1,143 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/museum_level.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/museum_wall.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/artwork.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/ny_trex_fossil.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/ny_triceratops.png" id="5"]
+[ext_resource type="Script" path="res://scripts/location_marker.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/water_shop.gd" id="7"]
+
+[node name="Level1" type="Node2D"]
+script = ExtResource("1")
+floor_number = 1
+plan_style = "amnh_fossil_loop"
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="NorthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 95)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="SouthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 1705)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="WestBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(65, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="EastBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(2335, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="SaurNorthWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(870, 560)
+script = ExtResource("2")
+wall_size = Vector2(448, 32)
+
+[node name="SaurWestWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(630, 840)
+script = ExtResource("2")
+wall_size = Vector2(32, 592)
+
+[node name="SaurEastWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(1110, 840)
+script = ExtResource("2")
+wall_size = Vector2(32, 592)
+
+[node name="OrniNorthWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(1610, 560)
+script = ExtResource("2")
+wall_size = Vector2(448, 32)
+
+[node name="OrniWestWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(1370, 840)
+script = ExtResource("2")
+wall_size = Vector2(32, 592)
+
+[node name="OrniEastWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(1850, 840)
+script = ExtResource("2")
+wall_size = Vector2(32, 592)
+
+[node name="LoopColNW" type="StaticBody2D" parent="Walls"]
+position = Vector2(360, 560)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="LoopColSW" type="StaticBody2D" parent="Walls"]
+position = Vector2(360, 1260)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="LoopColNorthMid" type="StaticBody2D" parent="Walls"]
+position = Vector2(1240, 310)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="LoopColSouthMid" type="StaticBody2D" parent="Walls"]
+position = Vector2(1240, 1490)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="LoopColNE" type="StaticBody2D" parent="Walls"]
+position = Vector2(2090, 560)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="LoopColSE" type="StaticBody2D" parent="Walls"]
+position = Vector2(2090, 1260)
+script = ExtResource("2")
+wall_size = Vector2(82, 82)
+structure_type = "column"
+
+[node name="InformationKiosk" type="StaticBody2D" parent="Walls"]
+position = Vector2(1240, 900)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "information_kiosk"
+
+[node name="WaterShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(2110, 900)
+script = ExtResource("7")
+
+[node name="Artworks" type="Node2D" parent="."]
+
+[node name="TyrannosaurusRex" type="Node2D" parent="Artworks"]
+position = Vector2(870, 810)
+scale = Vector2(1.4, 1.4)
+script = ExtResource("3")
+artwork_name = "TYRANNOSAURUS REX"
+room_name = "HALL OF SAURISCHIAN DINOSAURS · 4F"
+artwork_texture = ExtResource("4")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/TyrannosaurusRex"]
+polygon = PackedVector2Array(-48, 74, 48, 74, 48, 118, -48, 118)
+
+[node name="TriceratopsHorridus" type="Node2D" parent="Artworks"]
+position = Vector2(1610, 810)
+scale = Vector2(1.4, 1.4)
+script = ExtResource("3")
+artwork_name = "TRICERATOPS HORRIDUS"
+room_name = "HALL OF ORNITHISCHIAN DINOSAURS · 4F"
+artwork_texture = ExtResource("5")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/TriceratopsHorridus"]
+polygon = PackedVector2Array(-48, 74, 48, 74, 48, 118, -48, 118)
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="Stairs" type="Node2D" parent="Markers"]
+position = Vector2(440, 260)
+script = ExtResource("6")
+marker_type = "Stairs"

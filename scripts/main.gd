@@ -277,6 +277,7 @@ func _apply_game_params() -> void:
 	exit_exclusion_radius = float(crowd.exit_exclusion_radius)
 
 func _load_scene_layout() -> void:
+	_replace_stage_levels()
 	var l0_stairs := $Level0/Markers/Stairs as Node2D
 	var l1_stairs := $Level1/Markers/Stairs as Node2D
 	var can_use_stairs := allowed_floors.size() > 1
@@ -323,6 +324,31 @@ func _load_scene_layout() -> void:
 			})
 	$Level0.set_active(current_floor == 0)
 	$Level1.set_active(current_floor == 1)
+
+func _replace_stage_levels() -> void:
+	var scenes: Array = active_stage.get("level_scenes", []) if active_stage.get("level_scenes") is Array else []
+	if scenes.is_empty():
+		return
+	for floor_idx in 2:
+		if floor_idx >= scenes.size():
+			break
+		var scene_path := String(scenes[floor_idx])
+		if scene_path == "":
+			continue
+		var packed := load(scene_path) as PackedScene
+		if packed == null:
+			push_error("Unable to load stage level scene: %s" % scene_path)
+			continue
+		var node_name := "Level%d" % floor_idx
+		var old_level := get_node_or_null(node_name)
+		var insert_idx := old_level.get_index() if old_level != null else floor_idx
+		if old_level != null:
+			remove_child(old_level)
+			old_level.free()
+		var new_level := packed.instantiate()
+		new_level.name = node_name
+		add_child(new_level)
+		move_child(new_level, insert_idx)
 
 func _apply_custom_stage_exhibits() -> void:
 	var custom: Array = active_stage.get("custom_exhibits", []) if active_stage.get("custom_exhibits") is Array else []
@@ -760,6 +786,7 @@ func _spawn_crowd() -> void:
 			"walls": _current_level().wall_rects(),
 			"params": game_params.tourist,
 			"archetype": tourist_type,
+			"outfit_set": String(active_stage.get("outfit_set", "")),
 			"type_params": game_params.tourist_types[tourist_type],
 			"is_tour_guide": is_tour_guide,
 			"group_guide": elderly_guide,
@@ -1313,7 +1340,11 @@ func _show_celebration_page() -> void:
 
 	var kicker := Label.new()
 	if not active_stage.is_empty():
-		kicker.text = "MUSÉE DU LOUVRE  ·  %s — %s" % [active_stage.numeral, String(active_stage.title).to_upper()]
+		kicker.text = "%s  ·  %s — %s" % [
+			String(active_stage.get("city", "WORLD TOUR")).to_upper(),
+			active_stage.numeral,
+			String(active_stage.title).to_upper(),
+		]
 	else:
 		kicker.text = "MUSÉE DU LOUVRE  ·  CATALOGUE NOTE"
 	kicker.position = Vector2(0, 145)
