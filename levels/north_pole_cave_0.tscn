@@ -1,0 +1,235 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/museum_level.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/museum_wall.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/artwork.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/np_skeleton.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/np_meteorite.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/np_mammoth.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/np_alien.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/np_science_rig.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/np_saucer_beacon.png" id="9"]
+[ext_resource type="Script" path="res://scripts/location_marker.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/water_shop.gd" id="11"]
+[ext_resource type="Script" path="res://scripts/ice_cream_shop.gd" id="12"]
+
+[node name="Level0" type="Node2D"]
+script = ExtResource("1")
+floor_number = 0
+plan_style = "arctic_ice_cave"
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="NorthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 95)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="SouthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(1200, 1705)
+script = ExtResource("2")
+wall_size = Vector2(2300, 30)
+
+[node name="WestBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(65, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="EastBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(2335, 900)
+script = ExtResource("2")
+wall_size = Vector2(30, 1640)
+
+[node name="AirlockNorthIceWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(310, 620)
+script = ExtResource("2")
+wall_size = Vector2(440, 32)
+
+[node name="AirlockSouthIceWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(310, 1180)
+script = ExtResource("2")
+wall_size = Vector2(440, 32)
+
+[node name="CraterWestShoulder" type="StaticBody2D" parent="Walls"]
+position = Vector2(540, 310)
+script = ExtResource("2")
+wall_size = Vector2(32, 340)
+
+[node name="CraterEastShoulder" type="StaticBody2D" parent="Walls"]
+position = Vector2(1100, 290)
+script = ExtResource("2")
+wall_size = Vector2(32, 300)
+
+[node name="AlienGrottoWest" type="StaticBody2D" parent="Walls"]
+position = Vector2(1480, 380)
+script = ExtResource("2")
+wall_size = Vector2(32, 470)
+
+[node name="AlienGrottoEast" type="StaticBody2D" parent="Walls"]
+position = Vector2(2140, 380)
+script = ExtResource("2")
+wall_size = Vector2(32, 470)
+
+[node name="AlienGrottoArchLeft" type="StaticBody2D" parent="Walls"]
+position = Vector2(1590, 610)
+script = ExtResource("2")
+wall_size = Vector2(210, 32)
+
+[node name="AlienGrottoArchRight" type="StaticBody2D" parent="Walls"]
+position = Vector2(2035, 610)
+script = ExtResource("2")
+wall_size = Vector2(210, 32)
+
+[node name="SkeletonCavernEastRidge" type="StaticBody2D" parent="Walls"]
+position = Vector2(960, 1480)
+script = ExtResource("2")
+wall_size = Vector2(32, 360)
+
+[node name="ScienceCampNorthRidge" type="StaticBody2D" parent="Walls"]
+position = Vector2(1740, 1190)
+script = ExtResource("2")
+wall_size = Vector2(320, 32)
+
+[node name="StalagmiteNW" type="StaticBody2D" parent="Walls"]
+position = Vector2(990, 740)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "column"
+
+[node name="StalagmiteNE" type="StaticBody2D" parent="Walls"]
+position = Vector2(1450, 740)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "column"
+
+[node name="StalagmiteSW" type="StaticBody2D" parent="Walls"]
+position = Vector2(990, 1080)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "column"
+
+[node name="StalagmiteSE" type="StaticBody2D" parent="Walls"]
+position = Vector2(1450, 1080)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "column"
+
+[node name="StalagmiteWestGuard" type="StaticBody2D" parent="Walls"]
+position = Vector2(680, 900)
+script = ExtResource("2")
+wall_size = Vector2(74, 74)
+structure_type = "column"
+
+[node name="StalagmiteEastTrench" type="StaticBody2D" parent="Walls"]
+position = Vector2(1710, 900)
+script = ExtResource("2")
+wall_size = Vector2(74, 74)
+structure_type = "column"
+
+[node name="RegistrationDesk" type="StaticBody2D" parent="Walls"]
+position = Vector2(390, 735)
+script = ExtResource("2")
+wall_size = Vector2(150, 50)
+structure_type = "registration_desk"
+visual_height = 19.0
+
+[node name="InformationKiosk" type="StaticBody2D" parent="Walls"]
+position = Vector2(820, 620)
+script = ExtResource("2")
+wall_size = Vector2(76, 76)
+structure_type = "information_kiosk"
+
+[node name="WaterShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1290, 250)
+script = ExtResource("11")
+
+[node name="IceCreamShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1320, 1520)
+script = ExtResource("12")
+
+[node name="Artworks" type="Node2D" parent="."]
+
+[node name="PolarCraterMeteorite" type="Node2D" parent="Artworks"]
+position = Vector2(820, 285)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "POLAR CRATER METEORITE"
+room_name = "CRATER VAULT · 90°N"
+artwork_texture = ExtResource("5")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/PolarCraterMeteorite"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 106, -52, 106)
+
+[node name="AncientArcticSkeleton" type="Node2D" parent="Artworks"]
+position = Vector2(630, 1390)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "ANCIENT ARCTIC SKELETON"
+room_name = "SKELETON CAVERN · 90°N"
+artwork_texture = ExtResource("4")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/AncientArcticSkeleton"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 106, -52, 106)
+
+[node name="PermafrostWoollyMammoth" type="Node2D" parent="Artworks"]
+position = Vector2(1220, 845)
+scale = Vector2(1.3, 1.3)
+script = ExtResource("3")
+artwork_name = "PERMAFROST WOOLLY MAMMOTH"
+room_name = "MAMMOTH ROTUNDA · 90°N"
+artwork_texture = ExtResource("6")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/PermafrostWoollyMammoth"]
+polygon = PackedVector2Array(-54, 62, 54, 62, 54, 108, -54, 108)
+
+[node name="FrozenAlienSpecimen" type="Node2D" parent="Artworks"]
+position = Vector2(1810, 310)
+scale = Vector2(1.28, 1.28)
+script = ExtResource("3")
+artwork_name = "FROZEN ALIEN SPECIMEN"
+room_name = "ALIEN GROTTO · 90°N"
+artwork_texture = ExtResource("7")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/FrozenAlienSpecimen"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 106, -52, 106)
+
+[node name="SunkenSaucerBeacon" type="Node2D" parent="Artworks"]
+position = Vector2(1980, 785)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "SUNKEN SAUCER BEACON"
+room_name = "SUB-GLACIAL TRENCH · 90°N"
+artwork_texture = ExtResource("9")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/SunkenSaucerBeacon"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 106, -52, 106)
+
+[node name="ScienceTeamEquipment" type="Node2D" parent="Artworks"]
+position = Vector2(1820, 1380)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "SCIENCE TEAM EQUIPMENT"
+room_name = "SCIENCE CAMP · 90°N"
+artwork_texture = ExtResource("8")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/ScienceTeamEquipment"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 106, -52, 106)
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="Entrance" type="Node2D" parent="Markers"]
+position = Vector2(215, 910)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("10")
+marker_type = "Entrance"
+
+[node name="Stairs" type="Node2D" parent="Markers"]
+position = Vector2(2235, 195)
+script = ExtResource("10")
+marker_type = "Stairs"
+
+[node name="Exit" type="Node2D" parent="Markers"]
+position = Vector2(2225, 1480)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("10")
+marker_type = "Exit"

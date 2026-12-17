@@ -6,6 +6,7 @@ extends Control
 const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
 const SERIF_ITALIC_FONT := preload("res://assets/fonts/LibreBaskerville-Italic.ttf")
 const PLAYER_FRONT_TEXTURE := preload("res://assets/player/player_front.png")
+const PLAYER_ARCTIC_FRONT_TEXTURE := preload("res://assets/player/arctic/player_front.png")
 const STAGE_CATALOG := preload("res://scripts/stage_catalog.gd")
 const GLOBE_VIEW_SCRIPT := preload("res://scripts/globe_view.gd")
 const MAIN_SCENE_PATH := "res://main.tscn"
@@ -16,6 +17,7 @@ var selected_index := 0
 
 # Globe + Option 1 dossier card references (also exposes action_buttons/city_tabs for tests).
 var globe_view: Control
+var mascot_rect: TextureRect
 var dossier_card: Panel
 var enter_button: Button
 var city_tab_buttons: Array[Button] = []
@@ -107,6 +109,7 @@ func _build_menu() -> void:
 	gallery_tiles.clear()
 	filter_buttons.clear()
 	globe_view = null
+	mascot_rect = null
 	dossier_card = null
 	enter_button = null
 	detail_panel = null
@@ -114,11 +117,13 @@ func _build_menu() -> void:
 	var view := _viewport_size()
 	var is_gallery := view_mode == "gallery"
 
-	# Shy visitor character standing on the left with her unfolded world brochure.
+	# Shy visitor character standing on the left with her unfolded world brochure
+	# (switches into her furry Arctic snow parka when viewing North Pole!).
 	var mascot := TextureRect.new()
+	mascot_rect = mascot
 	mascot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mascot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	mascot.texture = PLAYER_FRONT_TEXTURE
+	mascot.texture = _current_mascot_texture(is_gallery)
 	if is_gallery:
 		mascot.position = Vector2(68.0, 44.0)
 		mascot.size = Vector2(76.0, 118.0)
@@ -193,12 +198,16 @@ func _build_menu() -> void:
 	var subtitle := Label.new()
 	if is_gallery:
 		var art_found := STAGE_CATALOG.discovered_count("artwork", progress)
+		var art_total := STAGE_CATALOG.gallery_entries("artwork").size()
 		var spots_found := STAGE_CATALOG.discovered_count("spot", progress)
-		subtitle.text = "Recorded %d of %d entries   ·   %d / 22 Exhibits   ·   %d / 5 Museum Spots" % [
+		var spots_total := STAGE_CATALOG.gallery_entries("spot").size()
+		subtitle.text = "Recorded %d of %d entries   ·   %d / %d Exhibits   ·   %d / %d Museum Spots" % [
 			found_total,
 			total_entries,
 			art_found,
+			art_total,
 			spots_found,
+			spots_total,
 		]
 	else:
 		subtitle.text = "Spin the globe and choose a museum — admire the exhibits, stay out of every tourist’s frame."
@@ -290,20 +299,21 @@ func _build_globe_and_dossier_view(_view: Vector2) -> void:
 	tab_row.position = Vector2(215.0, 746.0)
 	tab_row.size = Vector2(610.0, 36.0)
 	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	tab_row.add_theme_constant_override("separation", 12)
+	tab_row.add_theme_constant_override("separation", 10)
 	add_child(tab_row)
 
-	var numerals := ["I", "II", "III"]
+	var numerals := ["I", "II", "III", "IV"]
 	for i in count:
 		var st := STAGE_CATALOG.get_stage_by_index(i)
 		var unlocked := stage_buttons_unlocked[i]
 		var completed := completed_arr[i]
 		var tab := Button.new()
 		tab.name = "CityTab_%d" % i
-		tab.custom_minimum_size = Vector2(158.0, 34.0)
+		tab.custom_minimum_size = Vector2(143.0, 34.0)
 		tab.focus_mode = Control.FOCUS_NONE
+		var num_str: String = numerals[i] if i < numerals.size() else str(i + 1)
 		var suffix := " ✓" if completed else ("" if unlocked else " (Locked)")
-		tab.text = "%s · %s%s" % [numerals[i], st.city, suffix]
+		tab.text = "%s · %s%s" % [num_str, st.city, suffix]
 		tab.add_theme_font_override("font", SERIF_FONT)
 		tab.add_theme_font_size_override("font_size", 11)
 		tab.pressed.connect(func(): select_destination(i))
@@ -354,7 +364,17 @@ func _refresh_destination_ui() -> void:
 		tab.add_theme_stylebox_override("hover", st)
 		tab.add_theme_stylebox_override("pressed", st)
 
+	if mascot_rect != null:
+		mascot_rect.texture = _current_mascot_texture(false)
 	_populate_dossier_card()
+
+func _current_mascot_texture(is_gallery: bool) -> Texture2D:
+	if is_gallery:
+		return PLAYER_ARCTIC_FRONT_TEXTURE if gallery_filter == "north_pole" else PLAYER_FRONT_TEXTURE
+	var st := STAGE_CATALOG.get_stage_by_index(selected_index)
+	if String(st.get("player_outfit", "")) == "arctic":
+		return PLAYER_ARCTIC_FRONT_TEXTURE
+	return PLAYER_FRONT_TEXTURE
 
 func _populate_dossier_card() -> void:
 	if dossier_card == null:
@@ -587,10 +607,11 @@ func _build_gallery_view(_view: Vector2) -> void:
 		selected_gallery_index = 0
 
 	var filters := [
-		["all", "All (%d / 27)" % STAGE_CATALOG.discovered_count("all", progress)],
-		["louvre", "Paris · Louvre (%d / 10)" % STAGE_CATALOG.discovered_count("louvre", progress)],
-		["la_modern", "LA · Modern (%d / 6)" % STAGE_CATALOG.discovered_count("la_modern", progress)],
-		["ny_natural_history", "NY · History (%d / 6)" % STAGE_CATALOG.discovered_count("ny_natural_history", progress)],
+		["all", "All (%d / %d)" % [STAGE_CATALOG.discovered_count("all", progress), STAGE_CATALOG.GALLERY_ENTRIES.size()]],
+		["louvre", "Paris (%d / 10)" % STAGE_CATALOG.discovered_count("louvre", progress)],
+		["la_modern", "LA (%d / 6)" % STAGE_CATALOG.discovered_count("la_modern", progress)],
+		["ny_natural_history", "NY (%d / 6)" % STAGE_CATALOG.discovered_count("ny_natural_history", progress)],
+		["north_pole", "Arctic (%d / 6)" % STAGE_CATALOG.discovered_count("north_pole", progress)],
 		["spot", "Spots (%d / 5)" % STAGE_CATALOG.discovered_count("spot", progress)],
 	]
 	var filter_x := 64.0
@@ -601,7 +622,7 @@ func _build_gallery_view(_view: Vector2) -> void:
 		f_btn.name = "FilterButton_%s" % f_key
 		f_btn.text = f_label
 		f_btn.position = Vector2(filter_x, 172.0)
-		f_btn.size = Vector2(176.0, 30.0)
+		f_btn.size = Vector2(148.0, 30.0)
 		f_btn.focus_mode = Control.FOCUS_NONE
 		f_btn.add_theme_font_override("font", SERIF_FONT)
 		f_btn.add_theme_font_size_override("font_size", 11)
@@ -624,16 +645,17 @@ func _build_gallery_view(_view: Vector2) -> void:
 		f_btn.pressed.connect(func(): set_gallery_filter(f_key))
 		add_child(f_btn)
 		filter_buttons[f_key] = f_btn
-		filter_x += 186.0
+		filter_x += 155.0
 
 	var compact := gallery_entries_shown.size() > 15
+	var ultra_compact := gallery_entries_shown.size() > 30
 	gallery_columns = 6 if compact else 5
 	var grid_x := 64.0
 	var grid_y := 214.0
 	var tile_w := 145.0 if compact else 174.0
-	var tile_h := 106.0 if compact else 178.0
+	var tile_h := 88.0 if ultra_compact else (106.0 if compact else 178.0)
 	var gap_x := 10.0 if compact else 12.5
-	var gap_y := 9.0 if compact else 14.0
+	var gap_y := 7.0 if ultra_compact else (9.0 if compact else 14.0)
 
 	for i in gallery_entries_shown.size():
 		var col := i % gallery_columns
@@ -690,7 +712,8 @@ func _build_gallery_tile(entry: Dictionary, index: int, discovered: bool, rect: 
 	)
 
 	var w := rect.size.x
-	var recess_h := 66.0 if compact else 110.0
+	var ultra := rect.size.y < 95.0
+	var recess_h := 52.0 if ultra else (66.0 if compact else 110.0)
 	var recess := Panel.new()
 	recess.position = Vector2(8.0 if compact else 12.0, 6.0 if compact else 10.0)
 	recess.size = Vector2(w - (16.0 if compact else 24.0), recess_h)
@@ -716,8 +739,8 @@ func _build_gallery_tile(entry: Dictionary, index: int, discovered: bool, rect: 
 			prop_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			recess.add_child(prop_tex)
 		else:
-			var fw := 50.0 if compact else 78.0
-			var fh := 56.0 if compact else 92.0
+			var fw := 40.0 if ultra else (50.0 if compact else 78.0)
+			var fh := 44.0 if ultra else (56.0 if compact else 92.0)
 			var f_outer := ColorRect.new()
 			f_outer.color = Color("#5A4730")
 			f_outer.size = Vector2(fw, fh)
@@ -772,8 +795,8 @@ func _build_gallery_tile(entry: Dictionary, index: int, discovered: bool, rect: 
 	title_lbl.name = "TileTitle"
 	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_lbl.clip_text = true
-	title_lbl.position = Vector2(8.0 if compact else 12.0, 74.0 if compact else 141.0)
-	title_lbl.size = Vector2(w - (16.0 if compact else 24.0), 28.0 if compact else 32.0)
+	title_lbl.position = Vector2(8.0 if compact else 12.0, 60.0 if ultra else (74.0 if compact else 141.0))
+	title_lbl.size = Vector2(w - (16.0 if compact else 24.0), 25.0 if ultra else (28.0 if compact else 32.0))
 	if discovered:
 		title_lbl.text = String(entry.title)
 		_style_serif(title_lbl, 9 if compact else 11, Color("#23262E"))
@@ -985,14 +1008,16 @@ func _add_spec_row(parent: Control, y_pos: float, key_text: String, val_text: St
 	var k := Label.new()
 	k.text = key_text
 	k.position = Vector2(12.0, y_pos)
-	k.size = Vector2(90.0, 20.0)
+	k.size = Vector2(72.0, 20.0)
 	_style_serif(k, 11, Color("#726A5D") if unlocked else Color("#8B8377"))
 	parent.add_child(k)
 
 	var v := Label.new()
 	v.text = val_text
-	v.position = Vector2(102.0, y_pos)
-	v.size = Vector2(parent.size.x - 114.0, 20.0)
+	v.position = Vector2(86.0, y_pos)
+	v.size = Vector2(parent.size.x - 98.0, 20.0)
+	v.clip_text = true
+	v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_style_serif(v, 11, Color("#2C2F37") if unlocked else Color("#7B7469"))
 	parent.add_child(v)
@@ -1005,7 +1030,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if key in [KEY_ESCAPE, KEY_G]:
 			show_stages()
 		elif key == KEY_TAB:
-			var order := ["all", "louvre", "la_modern", "ny_natural_history", "spot"]
+			var order := ["all", "louvre", "la_modern", "ny_natural_history", "north_pole", "spot"]
 			var next_f: String = order[(order.find(gallery_filter) + 1) % order.size()]
 			set_gallery_filter(next_f)
 		elif key in [KEY_LEFT, KEY_A]:
@@ -1032,6 +1057,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		select_destination(1)
 	elif key == KEY_3:
 		select_destination(2)
+	elif key == KEY_4:
+		select_destination(3)
 
 func _move_gallery_selection(delta_idx: int) -> void:
 	var count := gallery_entries_shown.size()

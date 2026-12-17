@@ -41,6 +41,7 @@ func _run() -> void:
 	await _test_stage_menu_and_progression()
 	await _test_collection_gallery()
 	await _test_ending_photo_scrapbook()
+	await _test_north_pole_stage_and_ice_physics()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(suite_temp_save))
 	STAGE_CATALOG.save_path_override = ""
 	if failures == 0:
@@ -749,10 +750,10 @@ func _test_tourist_poses() -> void:
 			_expect(false, "%s sprite feet sit on its foot point" % tourist.tourist_type)
 		tourist.queue_free()
 
-	# Verify all 180 city-specific local NPC sprites (3 cities x 5 archetypes x 12 frames).
+	# Verify all 180 city-specific local NPC sprites (3 cities x 5 human archetypes x 12 frames).
 	var all_city_sprites_exist := true
 	for city_id in ["paris", "la", "ny"]:
-		for art_type in CameraTourist.POSE_NAMES.keys():
+		for art_type in ["regular", "kid", "influencer", "guide", "elderly"]:
 			var required_poses: Array = CameraTourist.POSE_NAMES[art_type] + ["side_a", "side_b", "side_c", "side_d", "back_a", "back_b"]
 			for p_name in required_poses:
 				var p_path := "res://assets/tourists/%s/%s_%s.png" % [city_id, art_type, p_name]
@@ -802,7 +803,7 @@ func _test_stage_menu_and_progression() -> void:
 	get_root().add_child(menu)
 	await process_frame
 	_expect(menu.globe_view != null and menu.globe_view.earth_mesh_instance != null, "stage menu renders the 3D rotatable Earth globe")
-	_expect(menu.city_tab_buttons.size() == 3 and menu.dossier_card != null and menu.enter_button != null, "stage menu renders 3 city tabs and the museum dossier card")
+	_expect(menu.city_tab_buttons.size() == 4 and menu.dossier_card != null and menu.enter_button != null, "stage menu renders 4 destination tabs and the museum dossier card")
 	var preview := menu.dossier_card.find_child("ArtworkPreview", true, false) as TextureRect
 	var desc_lbl := menu.dossier_card.find_child("StageDescription", true, false) as Label
 	_expect(preview != null and preview.clip_contents and preview.size.x <= 220.0 and preview.size.y <= 170.0, "dossier artwork preview fits and clips inside its gilt frame")
@@ -815,10 +816,11 @@ func _test_stage_menu_and_progression() -> void:
 	_expect(
 		STAGE_CATALOG.is_stage_unlocked(0)
 		and STAGE_CATALOG.is_stage_unlocked(1)
-		and STAGE_CATALOG.is_stage_unlocked(2),
-		"all three world destinations (Paris, Los Angeles, and New York) are unlocked from the beginning"
+		and STAGE_CATALOG.is_stage_unlocked(2)
+		and STAGE_CATALOG.is_stage_unlocked(3),
+		"all four world destinations (Paris, Los Angeles, New York, and North Pole) are unlocked from the beginning"
 	)
-	for dest_idx in 3:
+	for dest_idx in 4:
 		menu.select_destination(dest_idx)
 		await process_frame
 		_expect(not menu.enter_button.disabled, "Stage %d Enter Museum button is enabled from the start" % (dest_idx + 1))
@@ -946,16 +948,17 @@ func _test_stage_menu_and_progression() -> void:
 	STAGE_CATALOG.selected_stage_id = ""
 
 func _test_collection_gallery() -> void:
-	print("Collection gallery (27 world exhibits and museum spots)")
+	print("Collection gallery (33 world exhibits and museum spots)")
 	STAGE_CATALOG.reset_progress()
 	STAGE_CATALOG.selected_stage_id = ""
 	_expect(
-		STAGE_CATALOG.gallery_entries("all").size() == 27
+		STAGE_CATALOG.gallery_entries("all").size() == 33
 		and STAGE_CATALOG.gallery_entries("louvre").size() == 10
 		and STAGE_CATALOG.gallery_entries("la_modern").size() == 6
 		and STAGE_CATALOG.gallery_entries("ny_natural_history").size() == 6
+		and STAGE_CATALOG.gallery_entries("north_pole").size() == 6
 		and STAGE_CATALOG.gallery_entries("spot").size() == 5,
-		"gallery catalog lists 10 Paris, 6 LA, 6 NY exhibits, and 5 museum spots (27 total)"
+		"gallery catalog lists 10 Paris, 6 LA, 6 NY, 6 North Pole exhibits, and 5 museum spots (33 total)"
 	)
 	_expect(STAGE_CATALOG.discovered_count() == 0, "all gallery entries begin undiscovered")
 
@@ -1001,7 +1004,7 @@ func _test_collection_gallery() -> void:
 	await process_frame
 	menu.show_gallery("all")
 	await process_frame
-	_expect(menu.view_mode == "gallery" and menu.gallery_tiles.size() == 27, "Collection Gallery view renders all 27 archive tiles")
+	_expect(menu.view_mode == "gallery" and menu.gallery_tiles.size() == 33, "Collection Gallery view renders all 33 archive tiles")
 
 	# Index 0 (CODE OF HAMMURABI) was visited; index 1 (THE SEATED SCRIBE) was not.
 	menu.select_gallery_entry(0)
@@ -1023,6 +1026,10 @@ func _test_collection_gallery() -> void:
 	menu.set_gallery_filter("ny_natural_history")
 	await process_frame
 	_expect(menu.gallery_tiles.size() == 6, "NY Natural History filter narrows the grid to the 6 specimens and dioramas")
+
+	menu.set_gallery_filter("north_pole")
+	await process_frame
+	_expect(menu.gallery_tiles.size() == 6, "North Pole Arctic filter narrows the grid to the 6 frozen cave exhibits")
 
 	menu.set_gallery_filter("spot")
 	await process_frame
@@ -1108,6 +1115,128 @@ func _test_ending_photo_scrapbook() -> void:
 	game._open_photo_lightbox(game.photobomb_snapshots[0])
 	_expect(game.celebration_lightbox != null and game.celebration_lightbox.visible, "clicking a scrapbook Polaroid opens the enlarged lightbox view")
 	game.queue_free()
+	await process_frame
+	STAGE_CATALOG.selected_stage_id = ""
+
+func _test_north_pole_stage_and_ice_physics() -> void:
+	print("North Pole Stage IV: Arctic snow parka, slippery ice, giant Bigfoot/Polar Bear, drunk Orcas, leaderless Walruses")
+	# 1. Verify all 18 Arctic snow-parka player sprites + all 72 North Pole creature sprites exist.
+	var arctic_player_ok := true
+	for pose_n in ["front", "back", "side", "walk", "hide", "dash", "side_a", "side_b", "side_c", "side_d", "back_a", "back_b", "funny_0", "funny_1", "funny_2", "funny_3", "funny_4", "funny_5"]:
+		if not ResourceLoader.exists("res://assets/player/arctic/player_%s.png" % pose_n):
+			arctic_player_ok = false
+			printerr("Missing arctic player sprite: ", pose_n)
+	_expect(arctic_player_ok, "all 18 Arctic snow-parka player pose, walk, and photobomb sprites exist")
+
+	var arctic_npcs_ok := true
+	for art_type in CameraTourist.POSE_NAMES.keys():
+		var req: Array = CameraTourist.POSE_NAMES[art_type] + ["side_a", "side_b", "side_c", "side_d", "back_a", "back_b"]
+		for p_name in req:
+			var p_path := "res://assets/tourists/north_pole/%s_%s.png" % [art_type, p_name]
+			if not ResourceLoader.exists(p_path):
+				arctic_npcs_ok = false
+				printerr("Missing north_pole sprite: ", p_path)
+	_expect(arctic_npcs_ok, "all 72 North Pole creature sprites (Polar Bear, Sea Lion Pup, Bigfoot, Drunk Orca, Senior Walrus) exist")
+
+	# 2. Verify slippery-ice momentum sliding vs dry-floor braking on Player.
+	var dry_player := _make_player()
+	dry_player.velocity = Vector2(205.0, 0.0)
+	for _step in 5:
+		dry_player._update_velocity(Vector2.ZERO, 0.05)
+	var dry_remaining := dry_player.velocity.x
+	dry_player.queue_free()
+
+	var ice_player := _make_player()
+	ice_player.set_outfit("arctic")
+	ice_player.set_slippery_ice(true)
+	ice_player.velocity = Vector2(205.0, 0.0)
+	for _step in 5:
+		ice_player._update_velocity(Vector2.ZERO, 0.05)
+	var ice_remaining := ice_player.velocity.x
+	_expect(
+		is_zero_approx(dry_remaining) and ice_remaining > 140.0 and ice_player.ice_sliding,
+		"slippery-ice floor causes player to glide smoothly (%.1f px/s left after 0.25s vs %.1f on dry floor)" % [ice_remaining, dry_remaining]
+	)
+	_expect(
+		ice_player.character_sprite.texture != PLAYER_SCRIPT.POSE_TEXTURES.front
+		and ice_player.get_funny_pose_texture(0) != PLAYER_SCRIPT.funny_pose_texture(0, ""),
+		"Arctic player outfit switches both gameplay and funny photobomb sprites into the snow parka"
+	)
+	ice_player.queue_free()
+	await process_frame
+
+	# 3. Launch Stage IV (North Pole · Arctic Ice Cave) and verify 6 exhibits, slippery ice, giant scale, drunk Orcas, and Walruses with NO tour guide.
+	STAGE_CATALOG.selected_stage_id = "stage_4"
+	var stage4 := MAIN_SCENE.instantiate()
+	stage4.effects_rng.seed = 42
+	get_root().add_child(stage4)
+	await process_frame
+	stage4.set_process(false)
+	stage4.player.set_physics_process(false)
+
+	_expect(
+		stage4.attractions.size() == 6
+		and stage4.get_node("Level0").plan_style == "arctic_ice_cave"
+		and stage4.player.outfit_set == "arctic"
+		and stage4.player.slippery_ice,
+		"Stage IV loads the 6-exhibit Arctic Ice Cave with snow-parka player and slippery-ice physics"
+	)
+	_validate_stage_floor_geometry(stage4, "North Pole Arctic Ice Cave")
+
+	var tour_guides_found := 0
+	var walrus_count := 0
+	var orca_count := 0
+	var bear_height := 0.0
+	var bigfoot_height := 0.0
+	for member in stage4.crowd_nodes:
+		var t := member as CameraTourist
+		t.set_physics_process(false)
+		if t.is_tour_guide:
+			tour_guides_found += 1
+		if t.tourist_type == "elderly":
+			walrus_count += 1
+			if t._art_type() != "elderly":
+				tour_guides_found += 1
+		elif t.tourist_type == "drunk_orca":
+			orca_count += 1
+		elif t.tourist_type == "regular":
+			bear_height = t.sprite_height_px()
+		elif t.tourist_type == "influencer":
+			bigfoot_height = t.sprite_height_px()
+
+	_expect(
+		tour_guides_found == 0,
+		"North Pole spawns senior Walrus clusters with zero tour guides"
+	)
+	# Also verify Polar Bear & Bigfoot scale directly even if a random seed omitted one archetype:
+	var dummy_agents: Array = []
+	var test_bear_cfg := _spawn_config(stage4.player, "regular", game_params.tourist_types.regular, dummy_agents, 91)
+	test_bear_cfg["outfit_set"] = "north_pole"
+	var test_bear := _add_tourist(test_bear_cfg, Vector2(900, 900))
+	var test_bf_cfg := _spawn_config(stage4.player, "influencer", game_params.tourist_types.influencer, dummy_agents, 92)
+	test_bf_cfg["outfit_set"] = "north_pole"
+	var test_bf := _add_tourist(test_bf_cfg, Vector2(1050, 900))
+	var test_orca_cfg := _spawn_config(stage4.player, "drunk_orca", game_params.tourist_types.drunk_orca, dummy_agents, 93)
+	test_orca_cfg["outfit_set"] = "north_pole"
+	test_orca_cfg["hangout_anchor"] = Vector2(450, 450)
+	var test_orca := _add_tourist(test_orca_cfg, Vector2(460, 455))
+	test_orca._physics_process(0.1)
+	test_orca._update_pose(0.1)
+
+	_expect(
+		test_bear.sprite_height_px() >= stage4.player.SPRITE_HEIGHT * 1.75
+		and test_bf.sprite_height_px() >= stage4.player.SPRITE_HEIGHT * 1.90,
+		"Polar Bear (%.0fpx) and Bigfoot (%.0fpx) tower way bigger than the 80px player" % [test_bear.sprite_height_px(), test_bf.sprite_height_px()]
+	)
+	_expect(
+		test_orca.destination.distance_to(Vector2(450, 450)) <= 145.0
+		and not is_zero_approx(test_orca.character_sprite.rotation),
+		"Drunk Orca hangs out locally around its pod anchor while swaying tipsily (spawned %d orcas, %d walruses)" % [orca_count, walrus_count]
+	)
+	test_bear.queue_free()
+	test_bf.queue_free()
+	test_orca.queue_free()
+	stage4.queue_free()
 	await process_frame
 	STAGE_CATALOG.selected_stage_id = ""
 

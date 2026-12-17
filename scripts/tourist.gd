@@ -20,6 +20,7 @@ const BODY_COLORS := {
 	"kid": Color("#ff8c42"),
 	"influencer": Color("#ed5db1"),
 	"elderly": Color("#758c72"),
+	"drunk_orca": Color("#2A3542"),
 }
 
 var player: CharacterBody2D
@@ -51,6 +52,10 @@ var kid_dash_cooldown_timer := 0.0
 var kid_dash_direction := Vector2.ZERO
 var kid_pause_timer := 0.0
 var is_tour_guide := false
+var is_cluster_anchor := false
+var hangout_anchor := Vector2.ZERO
+var orca_pause_timer := 0.0
+var orca_sway_clock := 0.0
 var is_lecturing := false
 var lecture_timer := 0.0
 var group_guide: Node2D
@@ -96,6 +101,15 @@ const SPRITE_HEIGHTS := {
 	"influencer": 84.0,
 	"guide": 100.0,
 	"elderly": 76.0,
+	"drunk_orca": 116.0,
+}
+const ARCTIC_SPRITE_HEIGHTS := {
+	"regular": 144.0,
+	"kid": 58.0,
+	"influencer": 158.0,
+	"guide": 144.0,
+	"elderly": 106.0,
+	"drunk_orca": 124.0,
 }
 const SPRITE_FOOT_PADDING := 6.0
 # Walk cycles per facing; frames advance with distance walked (see
@@ -115,6 +129,7 @@ const POSE_NAMES := {
 	"influencer": ["front", "back", "side", "walk", "film_front", "film_side"],
 	"guide": ["front", "back", "side", "walk", "flag", "point"],
 	"elderly": ["front", "back", "side", "walk", "shuffle", "look"],
+	"drunk_orca": ["front", "back", "side", "walk", "aim_front", "aim_side"],
 }
 static var pose_texture_cache := {}
 
@@ -144,7 +159,9 @@ func setup(config: Dictionary) -> void:
 	outfit_set = String(config.get("outfit_set", ""))
 	type_params = config.get("type_params", {})
 	is_tour_guide = config.get("is_tour_guide", false)
+	is_cluster_anchor = bool(config.get("is_cluster_anchor", is_tour_guide))
 	group_guide = config.get("group_guide")
+	hangout_anchor = config.get("hangout_anchor", global_position)
 	previous_group_member = config.get("previous_group_member")
 	group_slot_index = int(config.get("group_slot_index", 0))
 	group_member_total = maxi(int(config.get("group_member_total", 6)), 1)
@@ -157,7 +174,9 @@ func setup(config: Dictionary) -> void:
 	cluster_wander_clock = rng.randf_range(0.0, TAU)
 	gimbal_sweep_clock = rng.randf_range(0.0, TAU)
 	gimbal_sweep_speed = rng.randf_range(0.75, 1.15)
-	if tourist_type == "elderly" and not is_tour_guide:
+	if tourist_type == "drunk_orca":
+		orca_sway_clock = rng.randf_range(0.0, TAU)
+	if tourist_type == "elderly" and not is_cluster_anchor:
 		# Assign each tour member a persistent 2D personal spot in a loose crowd
 		# cloud behind/around the guide (plus a semi-circle viewing angle at art),
 		# rather than marching single-file!
@@ -167,7 +186,7 @@ func setup(config: Dictionary) -> void:
 		rng.randf_range(_param("speed_min"), _param("speed_max"))
 		* float(type_params.get("speed_multiplier", 1.0))
 	)
-	if tourist_type == "elderly" and not is_tour_guide and is_instance_valid(group_guide):
+	if tourist_type == "elderly" and not is_cluster_anchor and is_instance_valid(group_guide):
 		destination = group_guide.destination
 		destination_index = group_guide.destination_index
 	else:
@@ -194,6 +213,10 @@ func _physics_process(delta: float) -> void:
 		return
 	timer -= delta
 	cluster_wander_clock += delta * 1.15
+	if tourist_type == "drunk_orca":
+		orca_sway_clock += delta * float(type_params.get("sway_frequency", 2.2))
+		if type_params.has("collision_radius"):
+			_check_kid_collision()
 	_update_camera_state(delta)
 	_record_path_point()
 	queue_redraw()
@@ -254,7 +277,7 @@ func _update_pose(delta: float) -> void:
 			face_left = kid_dash_direction.x < 0.0
 		elif collision_cooldown > float(type_params.get("knockback_cooldown", 1.0)) - 0.45:
 			pose = "bump"
-	elif art == "regular" and camera_up:
+	elif (art == "regular" or art == "drunk_orca") and camera_up:
 		pose = _directional_pose(aim_direction, "aim_side", "back", "aim_front")
 		face_left = aim_direction.x < 0.0 and pose == "aim_side"
 	elif art == "influencer" and not moving:
@@ -264,6 +287,9 @@ func _update_pose(delta: float) -> void:
 		if art == "guide" and is_lecturing:
 			# Raise the tour flag/paddle in the last second before leading the group onward!
 			pose = "flag" if lecture_timer < 1.15 else "point"
+			face_left = destination.x < global_position.x
+		elif art == "elderly" and is_cluster_anchor and is_lecturing:
+			pose = "look"
 			face_left = destination.x < global_position.x
 		elif moving:
 			pose = _directional_pose(velocity, "side", "back", "front")
@@ -301,6 +327,12 @@ func _directional_pose(direction: Vector2, side: String, up: String, down: Strin
 		return side
 	return up if direction.y < 0.0 else down
 
+func sprite_height_px() -> float:
+	var art := _art_type()
+	if outfit_set == "north_pole" and ARCTIC_SPRITE_HEIGHTS.has(art):
+		return float(ARCTIC_SPRITE_HEIGHTS[art])
+	return float(SPRITE_HEIGHTS.get(art, 80.0))
+
 func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
 	var art := _art_type()
 	var texture := _pose_texture(art, pose, outfit_set)
@@ -310,7 +342,7 @@ func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
 	current_pose = pose
 	character_sprite.visible = true
 	var size := texture.get_size()
-	var height: float = SPRITE_HEIGHTS.get(art, 80.0)
+	var height := sprite_height_px()
 	# Every pose shares the front pose's pixel scale so frames never pop in size.
 	var reference := _pose_texture(art, "front", outfit_set)
 	var reference_height: float = reference.get_height() if reference != null else size.y
@@ -321,10 +353,11 @@ func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
 	character_sprite.offset = Vector2(-size.x * 0.5, -(size.y - SPRITE_FOOT_PADDING))
 	# The node origin is the body centre; the sprite stands on the foot point.
 	character_sprite.position = Vector2(0.0, BODY_FOOT_OFFSET + bob)
+	character_sprite.rotation = sin(orca_sway_clock * 0.85) * 0.085 if tourist_type == "drunk_orca" else 0.0
 
 ## Top of the character's head relative to the node origin.
 func _head_top() -> float:
-	return BODY_FOOT_OFFSET - float(SPRITE_HEIGHTS.get(_art_type(), 80.0))
+	return BODY_FOOT_OFFSET - sprite_height_px()
 
 func _uses_sprite() -> bool:
 	return character_sprite != null and character_sprite.visible
@@ -335,7 +368,7 @@ func _update_camera_state(delta: float) -> void:
 			_decay_exposure(delta)
 			var is_follower := (
 				tourist_type == "elderly"
-				and not is_tour_guide
+				and not is_cluster_anchor
 				and is_instance_valid(group_guide)
 			)
 			if is_follower:
@@ -351,7 +384,10 @@ func _update_camera_state(delta: float) -> void:
 			if takes_video:
 				_update_video(delta)
 			else:
-				aim_angle = rotate_toward(aim_angle, aim_target_angle, delta * 3.8)
+				var target_ang := aim_target_angle
+				if tourist_type == "drunk_orca":
+					target_ang += sin(orca_sway_clock * 1.35) * 0.34
+				aim_angle = rotate_toward(aim_angle, target_ang, delta * 3.8)
 				_update_exposure(delta)
 			if timer <= 0.0 and not takes_video:
 				state = CameraState.FLASH
@@ -434,12 +470,20 @@ func _set_travel_direction() -> void:
 		velocity = desired_velocity
 
 func _travel_to_destination(delta: float) -> void:
-	if is_tour_guide and is_lecturing:
+	if is_cluster_anchor and is_lecturing:
 		lecture_timer -= delta
 		desired_velocity = Vector2.ZERO
 		velocity = velocity.move_toward(Vector2.ZERO, delta * 95.0)
 		if lecture_timer <= 0.0:
 			is_lecturing = false
+			_choose_destination()
+			_set_travel_direction()
+		return
+	if tourist_type == "drunk_orca" and orca_pause_timer > 0.0:
+		orca_pause_timer -= delta
+		desired_velocity = Vector2.ZERO
+		velocity = velocity.move_toward(Vector2.ZERO, delta * 80.0)
+		if orca_pause_timer <= 0.0:
 			_choose_destination()
 			_set_travel_direction()
 		return
@@ -452,13 +496,21 @@ func _travel_to_destination(delta: float) -> void:
 			_set_travel_direction()
 		return
 
-	var arrival_radius := _param("destination_arrival_radius") + (22.0 if is_tour_guide else 0.0)
+	var arrival_radius := _param("destination_arrival_radius") + (22.0 if is_cluster_anchor else 0.0)
+	if tourist_type == "drunk_orca":
+		arrival_radius = 28.0
 	if global_position.distance_to(destination) <= arrival_radius:
-		if is_tour_guide:
+		if is_cluster_anchor:
 			is_lecturing = true
 			lecture_timer = rng.randf_range(
 				float(type_params.get("lecture_duration_min", 4.8)),
 				float(type_params.get("lecture_duration_max", 7.2))
+			)
+			desired_velocity = Vector2.ZERO
+		elif tourist_type == "drunk_orca":
+			orca_pause_timer = rng.randf_range(
+				float(type_params.get("stumble_pause_min", 1.6)),
+				float(type_params.get("stumble_pause_max", 3.2))
 			)
 			desired_velocity = Vector2.ZERO
 		elif tourist_type == "kid":
@@ -474,12 +526,34 @@ func _travel_to_destination(delta: float) -> void:
 		travel_path_index += 1
 	var travel_target := _current_travel_target()
 	if avoidance_timer <= 0.0:
-		desired_velocity = global_position.direction_to(travel_target) * walking_speed + _separation_force()
-		if desired_velocity.length() > walking_speed:
-			desired_velocity = desired_velocity.normalized() * walking_speed
+		var base_dir := global_position.direction_to(travel_target)
+		var sway_vec := Vector2.ZERO
+		if tourist_type == "drunk_orca":
+			var perp := Vector2(-base_dir.y, base_dir.x)
+			sway_vec = perp * sin(orca_sway_clock) * float(type_params.get("sway_amplitude", 34.0))
+		desired_velocity = base_dir * walking_speed + sway_vec + _separation_force()
+		var max_spd := walking_speed * (1.25 if tourist_type == "drunk_orca" else 1.0)
+		if desired_velocity.length() > max_spd:
+			desired_velocity = desired_velocity.normalized() * max_spd
 	_move_with_current_velocity(delta)
 
 func _choose_destination() -> void:
+	if tourist_type == "drunk_orca":
+		var h_rad := float(type_params.get("hangout_radius", 135.0))
+		for _attempt in 14:
+			var ang := rng.randf_range(0.0, TAU)
+			var dist := rng.randf_range(28.0, h_rad)
+			var cand := hangout_anchor + Vector2.from_angle(ang) * dist
+			cand.x = clampf(cand.x, bounds.position.x + 24.0, bounds.end.x - 24.0)
+			cand.y = clampf(cand.y, bounds.position.y + 24.0, bounds.end.y - 24.0)
+			if not _inside_wall(cand):
+				destination = cand
+				destination_index = -1
+				_plan_path_to_destination()
+				return
+		destination = hangout_anchor
+		destination_index = -1
+		return
 	if attractions.is_empty():
 		destination = global_position
 		destination_index = -1
@@ -562,7 +636,19 @@ func _foot_position() -> Vector2:
 	return global_position + Vector2(0.0, BODY_FOOT_OFFSET)
 
 func _body_collision_radius() -> float:
-	return KID_COLLISION_RADIUS if tourist_type == "kid" else ADULT_COLLISION_RADIUS
+	if tourist_type == "kid":
+		return KID_COLLISION_RADIUS
+	if outfit_set == "north_pole":
+		match _art_type():
+			"influencer":
+				return 23.0
+			"regular", "guide":
+				return 22.0
+			"drunk_orca":
+				return 20.0
+			"elderly":
+				return 17.5
+	return ADULT_COLLISION_RADIUS
 
 func _player_has_collider() -> bool:
 	for child in player.get_children():
@@ -766,10 +852,12 @@ func _separation_force() -> Vector2:
 	return force * _param("separation_strength")
 
 func _same_tour_group(other: Node) -> bool:
+	if tourist_type == "drunk_orca" and other.tourist_type == "drunk_orca":
+		return hangout_anchor.distance_to(other.hangout_anchor) < 10.0
 	if tourist_type != "elderly" or other.tourist_type != "elderly":
 		return false
-	var my_guide: Node = self if is_tour_guide else group_guide
-	var their_guide: Node = other if other.is_tour_guide else other.group_guide
+	var my_guide: Node = self if is_cluster_anchor else group_guide
+	var their_guide: Node = other if other.is_cluster_anchor else other.group_guide
 	return is_instance_valid(my_guide) and my_guide == their_guide
 
 func _build_body_collider() -> void:
@@ -980,8 +1068,11 @@ func _draw_under_layer() -> void:
 		_draw_camera_cone(under_layer)
 	if _uses_sprite():
 		under_layer.draw_set_transform(Vector2(0.0, BODY_FOOT_OFFSET), 0.0, Vector2(1.0, 0.38))
-		var shadow_radius := 12.0 if _art_type() == "kid" else 16.0
-		under_layer.draw_circle(Vector2.ZERO, shadow_radius, Color(0.36, 0.30, 0.22, 0.2))
+		var shadow_radius := 13.0 if _art_type() == "kid" else 16.0
+		if outfit_set == "north_pole" and _art_type() != "kid":
+			shadow_radius = 27.0 if _art_type() in ["regular", "influencer", "guide"] else 22.0
+		var shadow_col := Color(0.20, 0.34, 0.44, 0.24) if outfit_set == "north_pole" else Color(0.36, 0.30, 0.22, 0.2)
+		under_layer.draw_circle(Vector2.ZERO, shadow_radius, shadow_col)
 		under_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw() -> void:
@@ -1041,6 +1132,16 @@ func _draw() -> void:
 ## Gameplay cues drawn above the character sprite.
 func _draw_status_marks() -> void:
 	var head := _head_top()
+	if tourist_type == "drunk_orca":
+		# Floating gouache tipsy hiccup bubbles rising above the Orca's beanie!
+		for b_idx in 3:
+			var phase := fmod(orca_sway_clock * 0.38 + float(b_idx) * 0.33, 1.0)
+			var bx := sin(orca_sway_clock * 1.4 + float(b_idx) * 2.1) * 9.0 + float(b_idx - 1) * 6.0
+			var by := head - 6.0 - phase * 22.0
+			var br := lerpf(2.2, 4.4, float(b_idx) * 0.45)
+			var ba := sin(phase * PI) * 0.82
+			draw_circle(Vector2(bx, by), br, Color(0.98, 0.90, 0.62, ba * 0.55))
+			draw_arc(Vector2(bx, by), br, 0.0, TAU, 14, Color(0.36, 0.52, 0.64, ba), 1.2)
 	if bool(type_params.get("takes_video", false)) and state == CameraState.AIM:
 		# Blinking REC tag above the head.
 		var blink := int(Time.get_ticks_msec() / 500) % 2 == 0

@@ -15,6 +15,15 @@ const COLUMN_TEXTURE := preload("res://assets/scene/props/column.png")
 const WATER_CART_TEXTURE := preload("res://assets/scene/props/water_cart.png")
 const ICE_CREAM_CART_TEXTURE := preload("res://assets/scene/props/ice_cream_cart.png")
 
+const ARCTIC_LIVESTREAM_COMMENTS := [
+	"chat: bigfoot just caught a human in a parka!!",
+	"wait a real human tourist at 90°N?! lol",
+	"yellow snow parka photobomb 10/10",
+	"expedition map shield failed!!",
+	"caught mid-slide on the ice!!",
+	"she's pretending to be an ice statue",
+]
+
 const LIVESTREAM_COMMENTS := [
 	"chat: yellow raincoat photobomb!!",
 	"wait look behind u lol",
@@ -169,6 +178,17 @@ func _draw_art_photograph(c: Control) -> void:
 			var lc: Color = lcols[i % 3]
 			c.draw_circle(Vector2(lx, ly), lr * 2.4, Color(lc.r, lc.g, lc.b, 0.18))
 			c.draw_circle(Vector2(lx, ly), lr, lc)
+	elif theme_id == "north_pole_ice_cave":
+		c.draw_rect(Rect2(0.0, 0.0, w, floor_y), Color("#B3D6E7"), true)
+		c.draw_rect(Rect2(0.0, 0.0, w, 6.0), Color("#EFF9FE"), true)
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(w * 0.18, 0.0),
+			Vector2(w * 0.68, 0.0),
+			Vector2(w * 0.88, floor_y),
+			Vector2(w * 0.36, floor_y),
+		]), Color(0.66, 0.97, 0.89, 0.26))
+		c.draw_rect(Rect2(0.0, floor_y - 7.0, w, 7.0), Color("#75A4BC"), true)
+		c.draw_rect(Rect2(0.0, floor_y, w, h - floor_y), Color("#DFEFF7"), true)
 	elif theme_id == "la_modern":
 		c.draw_rect(Rect2(0.0, 0.0, w, floor_y), Color("#F2F4F4"), true)
 		# Soft diagonal skylight sunbeam across gallery wall.
@@ -217,7 +237,11 @@ func _draw_art_photograph(c: Control) -> void:
 	var frame_rect := img_rect.grow(frame_pad)
 
 	c.draw_rect(Rect2(frame_rect.position + Vector2(2.0, 3.5), frame_rect.size), Color(0.14, 0.12, 0.10, 0.22), true)
-	if theme_id == "la_modern":
+	if theme_id == "north_pole_ice_cave":
+		c.draw_rect(frame_rect, Color("#4D7B93"), true)
+		c.draw_rect(frame_rect.grow(-2.0), Color("#C2E4F2"), true)
+		c.draw_rect(frame_rect.grow(-4.0), Color("#EFFAFE"), true)
+	elif theme_id == "la_modern":
 		c.draw_rect(frame_rect, Color("#262A30"), true)
 		c.draw_rect(frame_rect.grow(-2.0), Color("#FAFAFA"), true)
 	elif theme_id == "ny_natural_history":
@@ -248,7 +272,8 @@ func _draw_art_photograph(c: Control) -> void:
 		c.draw_line(p_right, Vector2(p_right.x, h), Color("#B99955"), 2.0)
 		c.draw_circle(p_left, 2.5, Color("#D7B870"))
 		c.draw_circle(p_right, 2.5, Color("#D7B870"))
-		c.draw_arc(Vector2(w * 0.5, rope_y - (14.0 if large_mode else 9.0)), w * 0.26, 0.14 * PI, 0.86 * PI, 16, Color("#7D2939"), 2.0)
+		var rope_col := Color("#C86438") if theme_id == "north_pole_ice_cave" else Color("#7D2939")
+		c.draw_arc(Vector2(w * 0.5, rope_y - (14.0 if large_mode else 9.0)), w * 0.26, 0.14 * PI, 0.86 * PI, 16, rope_col, 2.0)
 
 	# Subtle camera viewfinder corner ticks.
 	_draw_viewfinder_corners(c, Color(1.0, 0.99, 0.95, 0.52))
@@ -315,7 +340,8 @@ func _draw_photobomb_scene(c: Control) -> void:
 		c.draw_string(font, live_pill.position + Vector2(15.0 if large_mode else 11.0, live_pill.size.y - (4.0 if large_mode else 3.0)), "LIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if large_mode else 7, Color.WHITE)
 
 		var pose_idx := int(snapshot.get("funny_pose_index", 0))
-		var chat_msg: String = LIVESTREAM_COMMENTS[posmod(pose_idx, LIVESTREAM_COMMENTS.size())]
+		var comments_pool: Array = ARCTIC_LIVESTREAM_COMMENTS if theme_id == "north_pole_ice_cave" else LIVESTREAM_COMMENTS
+		var chat_msg: String = comments_pool[posmod(pose_idx, comments_pool.size())]
 		var chat_h := 20.0 if large_mode else 14.0
 		var chat_w := minf(w - 14.0, font.get_string_size(chat_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if large_mode else 7).x + 16.0)
 		var chat_rect := Rect2(Vector2(7.0, h - chat_h - 6.0), Vector2(chat_w, chat_h))
@@ -340,6 +366,10 @@ func _draw_world_floor_patch(c: Control, vis: Rect2, zoom: float, theme_id: Stri
 		base = Color("#EAE2D1")
 		grid_col = Color(0.70, 0.58, 0.34, 0.38)
 		step = 180.0
+	elif theme_id == "north_pole_ice_cave":
+		base = Color("#DFEFF7")
+		grid_col = Color(0.45, 0.68, 0.81, 0.35)
+		step = 210.0
 	c.draw_rect(Rect2(Vector2.ZERO, c.size), base, true)
 
 	# Herringbone / terrazzo / zone highlights matching the exact real room!
@@ -370,6 +400,21 @@ func _draw_world_floor_patch(c: Control, vis: Rect2, zoom: float, theme_id: Stri
 		c.draw_line(Vector2(0.0, sy), Vector2(c.size.x, sy), grid_col, 1.0)
 		y += step
 
+	if plan_style == "arctic_ice_cave":
+		var grotto_world := Rect2(1480.0, 150.0, 660.0, 460.0)
+		if vis.intersects(grotto_world):
+			var g_loc := Rect2((grotto_world.position - vis.position) * zoom, grotto_world.size * zoom)
+			c.draw_rect(g_loc, Color("#1C3347"), true)
+			var gcols := [Color(0.56, 0.96, 0.86, 0.82), Color(0.68, 0.88, 1.0, 0.80)]
+			for i in 28:
+				var wx := grotto_world.position.x + 24.0 + fmod(float(i * 103 + 29), grotto_world.size.x - 48.0)
+				var wy := grotto_world.position.y + 24.0 + fmod(float(i * 79 + 17), grotto_world.size.y - 48.0)
+				if vis.has_point(Vector2(wx, wy)):
+					var sp := (Vector2(wx, wy) - vis.position) * zoom
+					var gc: Color = gcols[i % 2]
+					c.draw_circle(sp, 3.8 * zoom, Color(gc.r, gc.g, gc.b, 0.20))
+					c.draw_circle(sp, 1.7 * zoom, gc)
+
 	# Special room floor: The Broad's darkened starry Kusama Infinity Mirror Room!
 	if plan_style == "broad_veil":
 		var mirror_world := Rect2(1320.0, 200.0, 480.0, 440.0)
@@ -389,9 +434,13 @@ func _draw_world_floor_patch(c: Control, vis: Rect2, zoom: float, theme_id: Stri
 func _draw_world_artwork_in_photo(c: Control, art_item: Dictionary, origin: Vector2, zoom: float, theme_id: String) -> void:
 	var pos: Vector2 = (art_item.pos - origin) * zoom
 	var sc: float = float(art_item.get("scale", 1.2)) * zoom
-	var frect := Rect2(pos + Vector2(-43.0, -56.0) * sc, Vector2(86.0, 112.0) * sc)
-	var irect := Rect2(pos + Vector2(-35.0, -48.0) * sc, Vector2(70.0, 96.0) * sc)
-	if theme_id == "la_modern":
+	var is_ice := theme_id == "north_pole_ice_cave"
+	var frect := Rect2(pos + (Vector2(-58.0, -42.0) if is_ice else Vector2(-43.0, -56.0)) * sc, (Vector2(116.0, 84.0) if is_ice else Vector2(86.0, 112.0)) * sc)
+	var irect := Rect2(pos + (Vector2(-50.0, -34.0) if is_ice else Vector2(-35.0, -48.0)) * sc, (Vector2(100.0, 68.0) if is_ice else Vector2(70.0, 96.0)) * sc)
+	if is_ice:
+		c.draw_rect(frect, Color("#4D7B93"), true)
+		c.draw_rect(frect.grow(-2.2 * sc), Color("#C2E4F2"), true)
+	elif theme_id == "la_modern":
 		c.draw_rect(frect, Color("#2A2E35"), true)
 		c.draw_rect(frect.grow(-2.0 * sc), Color("#FAFAFA"), true)
 	elif theme_id == "ny_natural_history":
@@ -411,6 +460,14 @@ func _draw_world_wall_in_photo(c: Control, wall_item: Dictionary, origin: Vector
 	var prop_tex: Texture2D = null
 	match stype:
 		"column":
+			if theme_id == "north_pole_ice_cave":
+				var base_y := lrect.end.y
+				var cx := lrect.get_center().x
+				var hw := lrect.size.x * 0.48
+				var sh := lrect.size.x * 1.48
+				c.draw_colored_polygon(PackedVector2Array([Vector2(cx - hw, base_y - 3.0 * zoom), Vector2(cx - 1.5 * zoom, base_y - sh), Vector2(cx, base_y)]), Color("#A7CFE3"))
+				c.draw_colored_polygon(PackedVector2Array([Vector2(cx, base_y), Vector2(cx - 1.5 * zoom, base_y - sh), Vector2(cx + hw, base_y - 3.0 * zoom)]), Color("#EFFAFE"))
+				return
 			prop_tex = COLUMN_TEXTURE
 		"registration_desk":
 			prop_tex = DESK_TEXTURE
@@ -435,6 +492,11 @@ func _draw_world_wall_in_photo(c: Control, wall_item: Dictionary, origin: Vector
 		c.draw_rect(Rect2(front.position.x, front.end.y - 3.5 * zoom, front.size.x, 3.5 * zoom), Color("#363B42"), true)
 		c.draw_rect(raised, Color("#F9F9F7"), true)
 		c.draw_rect(raised, Color("#AEB6BE"), false, 1.0)
+	elif theme_id == "north_pole_ice_cave":
+		c.draw_rect(front, Color("#A4CCE0"), true)
+		c.draw_rect(Rect2(front.position.x, front.end.y - vh * 0.30, front.size.x, vh * 0.30), Color("#78A6BE"), true)
+		c.draw_rect(raised, Color("#E3F3FA"), true)
+		c.draw_rect(raised, Color("#739EB5"), false, 1.0)
 	elif theme_id == "ny_natural_history":
 		c.draw_rect(front, Color("#E0D6C3"), true)
 		c.draw_rect(Rect2(front.position.x, front.end.y - vh * 0.55, front.size.x, vh * 0.55), Color("#6D4D35"), true)

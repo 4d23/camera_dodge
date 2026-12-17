@@ -26,6 +26,10 @@ const SPRITE_HEIGHT := 80.0
 const SPRITE_FOOT_PADDING := 6.0
 # Camera exposure above which the character raises the brochure to hide.
 const HIDE_EXPOSURE_THRESHOLD := 0.35
+const ICE_ACCEL_MULTIPLIER := 0.34
+const ICE_CARVE_MULTIPLIER := 0.46
+const ICE_DECEL_MULTIPLIER := 0.14
+const ICE_SPEED_MULTIPLIER := 1.10
 const FUNNY_POSE_COUNT := 6
 const FUNNY_POSE_CAPTIONS := [
 	"Frozen Peace-Sign Panic",
@@ -66,6 +70,9 @@ var sanity_impaired := false
 var sanity_speed_multiplier := 1.0
 var sanity_reverse_controls := false
 var camera_threat := 0.0
+var outfit_set := ""
+var slippery_ice := false
+var ice_sliding := false
 var current_pose := "front"
 var active_funny_pose := ""
 var funny_pose_timer := 0.0
@@ -112,15 +119,33 @@ func hit() -> void:
 func trigger_funny_pose(pose_index: int, duration := 0.78) -> String:
 	var idx := posmod(pose_index, FUNNY_POSE_COUNT)
 	var candidate := "funny_%d" % idx
-	active_funny_pose = candidate if _pose_texture(candidate) != null else "hide"
+	active_funny_pose = candidate if _pose_texture(candidate, outfit_set) != null else "hide"
 	funny_pose_timer = duration
 	queue_redraw()
 	return active_funny_pose
 
-static func funny_pose_texture(pose_index: int) -> Texture2D:
+static func funny_pose_texture(pose_index: int, outfit := "") -> Texture2D:
 	var candidate := "funny_%d" % posmod(pose_index, FUNNY_POSE_COUNT)
-	var tex := _pose_texture(candidate)
-	return tex if tex != null else POSE_TEXTURES.hide
+	var tex := _pose_texture(candidate, outfit)
+	if tex != null:
+		return tex
+	var hide_tex := _pose_texture("hide", outfit)
+	return hide_tex if hide_tex != null else POSE_TEXTURES.hide
+
+func get_funny_pose_texture(pose_index: int) -> Texture2D:
+	return funny_pose_texture(pose_index, outfit_set)
+
+func set_outfit(new_outfit: String) -> void:
+	outfit_set = new_outfit
+	if character_sprite != null:
+		_set_pose(current_pose)
+	queue_redraw()
+
+func set_slippery_ice(enabled: bool) -> void:
+	slippery_ice = enabled
+	if not enabled:
+		ice_sliding = false
+	queue_redraw()
 
 static func funny_pose_caption(pose_index: int) -> String:
 	return FUNNY_POSE_CAPTIONS[posmod(pose_index, FUNNY_POSE_CAPTIONS.size())]
@@ -148,6 +173,10 @@ func configure(params: Dictionary) -> void:
 	dash_energy_cost = float(params.dash_energy_cost)
 	energy = maximum_energy
 	debug_show_foot_circle = bool(params.get("debug_show_foot_circle", false))
+	if params.has("outfit_set"):
+		set_outfit(String(params.get("outfit_set", "")))
+	if params.has("slippery_ice"):
+		set_slippery_ice(bool(params.get("slippery_ice", false)))
 
 func restore_energy(amount: float) -> void:
 	energy = minf(energy + amount, maximum_energy)
@@ -171,7 +200,7 @@ func _update_pose(delta: float) -> void:
 	if dash_timer > 0.0:
 		pose = "dash"
 		face_left = dash_direction.x < 0.0
-	elif funny_pose_timer > 0.0 and active_funny_pose != "" and _pose_texture(active_funny_pose) != null:
+	elif funny_pose_timer > 0.0 and active_funny_pose != "" and _pose_texture(active_funny_pose, outfit_set) != null:
 		pose = active_funny_pose
 	elif invulnerable or camera_threat >= HIDE_EXPOSURE_THRESHOLD:
 		pose = "hide"
@@ -185,20 +214,31 @@ func _update_pose(delta: float) -> void:
 		else:
 			pose = "front"
 	# Walking: step through the facing's walk cycle by distance travelled,
-	# with a small bob on each footfall.
+	# with a small bob on each footfall. When coasting passively on slippery ice,
+	# hold a smooth boots-together glide instead of pedaling legs!
 	var bob := 0.0
-	if moving and dash_timer <= 0.0 and WALK_CYCLES.has(pose):
+	var actively_stepping := not (slippery_ice and _movement_input().length_squared() < 0.01)
+	if moving and dash_timer <= 0.0 and WALK_CYCLES.has(pose) and actively_stepping:
 		walk_distance += velocity.length() * delta
 		var cycle: Array = WALK_CYCLES[pose]
 		var frame := int(walk_distance / WALK_STRIDE) % cycle.size()
-		if _pose_texture(cycle[frame]) != null:
+		if _pose_texture(cycle[frame], outfit_set) != null:
 			pose = cycle[frame]
 		bob = -2.0 * absf(sin(walk_distance / WALK_STRIDE * PI))
 	else:
 		walk_distance = 0.0
 	_set_pose(pose, face_left, bob)
 
-static func _pose_texture(pose: String) -> Texture2D:
+static func _pose_texture(pose: String, outfit := "") -> Texture2D:
+	if outfit != "":
+		var key := "%s/%s" % [outfit, pose]
+		if not pose_texture_cache.has(key):
+			var outfit_path := "res://assets/player/%s/player_%s.png" % [outfit, pose]
+			if ResourceLoader.exists(outfit_path):
+				pose_texture_cache[key] = load(outfit_path)
+			else:
+				pose_texture_cache[key] = _pose_texture(pose, "")
+		return pose_texture_cache[key]
 	if POSE_TEXTURES.has(pose):
 		return POSE_TEXTURES[pose]
 	if not pose_texture_cache.has(pose):
@@ -207,13 +247,14 @@ static func _pose_texture(pose: String) -> Texture2D:
 	return pose_texture_cache[pose]
 
 func _set_pose(pose: String, face_left := false, bob := 0.0) -> void:
-	var texture := _pose_texture(pose)
+	var texture := _pose_texture(pose, outfit_set)
 	if texture == null:
 		return
 	current_pose = pose
 	var size := texture.get_size()
 	# Every pose shares the front pose's pixel scale so frames never pop in size.
-	var reference_height: float = POSE_TEXTURES.front.get_height()
+	var front_ref := _pose_texture("front", outfit_set)
+	var reference_height: float = front_ref.get_height() if front_ref != null else POSE_TEXTURES.front.get_height()
 	var scale_factor := SPRITE_HEIGHT / maxf(reference_height - SPRITE_FOOT_PADDING * 2.0, 1.0)
 	character_sprite.texture = texture
 	character_sprite.flip_h = face_left
@@ -265,10 +306,24 @@ func _update_velocity(direction: Vector2, delta: float) -> void:
 		dash_timer -= delta
 		velocity = dash_direction * dash_speed
 	else:
-		var movement_speed := speed * (sanity_speed_multiplier if sanity_impaired else 1.0)
+		var has_input := direction.length_squared() > 0.0
+		var speed_mult := (sanity_speed_multiplier if sanity_impaired else 1.0) * (ICE_SPEED_MULTIPLIER if slippery_ice else 1.0)
+		var movement_speed := speed * speed_mult
 		var target_velocity := direction * movement_speed
-		var change_rate := acceleration if direction.length_squared() > 0.0 else deceleration
+		var change_rate := acceleration if has_input else deceleration
+		if slippery_ice:
+			if not has_input:
+				change_rate = deceleration * ICE_DECEL_MULTIPLIER
+			elif velocity.length() > 35.0 and velocity.normalized().dot(direction.normalized()) < 0.25:
+				change_rate = acceleration * ICE_CARVE_MULTIPLIER
+			else:
+				change_rate = acceleration * ICE_ACCEL_MULTIPLIER
 		velocity = velocity.move_toward(target_velocity, change_rate * delta)
+		ice_sliding = (
+			slippery_ice
+			and velocity.length() > 32.0
+			and (not has_input or velocity.normalized().dot(direction.normalized()) < 0.60)
+		)
 
 func _update_invulnerability(delta: float) -> void:
 	if invulnerable:
@@ -323,7 +378,8 @@ func _update_depth_z_index() -> void:
 func _draw() -> void:
 	# Flat ground contact shadow under the feet.
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.38))
-	draw_circle(Vector2.ZERO, 18.0, Color(0.36, 0.30, 0.22, 0.22))
+	var shadow_col := Color(0.20, 0.34, 0.44, 0.24) if outfit_set == "arctic" else Color(0.36, 0.30, 0.22, 0.22)
+	draw_circle(Vector2.ZERO, 18.0, shadow_col)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if debug_show_foot_circle:
 		draw_circle(Vector2.ZERO, FOOT_COLLISION_RADIUS, Color(0.1, 1.0, 0.25, 0.2))
@@ -346,3 +402,20 @@ func _draw() -> void:
 			Color(1.0, 0.85, 0.3, 0.7),
 			8.0
 		)
+	elif slippery_ice and velocity.length() > 32.0:
+		# Subtle glacier skate-skid frost trails & snow puffs behind the boots while sliding!
+		var slide_dir := velocity.normalized()
+		var perp := Vector2(-slide_dir.y, slide_dir.x)
+		var trail_len := clampf(velocity.length() * 0.16, 12.0, 38.0)
+		var alpha := clampf((velocity.length() - 32.0) / 180.0, 0.22, 0.68)
+		for side_s: float in [-1.0, 1.0]:
+			var boot_off: Vector2 = perp * (6.5 * side_s)
+			draw_line(
+				boot_off - slide_dir * 6.0,
+				boot_off - slide_dir * (6.0 + trail_len),
+				Color(0.92, 0.98, 1.0, alpha),
+				2.4
+			)
+		if ice_sliding:
+			draw_circle(-slide_dir * (10.0 + trail_len * 0.65) + perp * 4.0, 3.2, Color(0.95, 0.99, 1.0, alpha * 0.85))
+			draw_circle(-slide_dir * (14.0 + trail_len * 0.90) - perp * 4.5, 2.3, Color(0.95, 0.99, 1.0, alpha * 0.65))

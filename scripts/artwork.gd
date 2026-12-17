@@ -6,6 +6,8 @@ const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
 const SERIF_ITALIC_FONT := preload("res://assets/fonts/LibreBaskerville-Italic.ttf")
 const ART_FRAME := Rect2(-43, -56, 86, 112)
 const ART_IMAGE := Rect2(-35, -48, 70, 96)
+const ICE_ART_FRAME := Rect2(-58, -42, 116, 84)
+const ICE_ART_IMAGE := Rect2(-50, -34, 100, 68)
 const ARTWORK_Z_INDEX := 2
 
 @export var artwork_name := "Artwork":
@@ -77,7 +79,15 @@ func _local_carpet_polygon() -> PackedVector2Array:
 		pts.append(carpet.transform * p)
 	return pts
 
+func _frame_rect() -> Rect2:
+	return ICE_ART_FRAME if theme_id == "north_pole_ice_cave" else ART_FRAME
+
+func _image_rect() -> Rect2:
+	return ICE_ART_IMAGE if theme_id == "north_pole_ice_cave" else ART_IMAGE
+
 func _draw() -> void:
+	var frame_r := _frame_rect()
+	var image_r := _image_rect()
 	var rug_poly := _local_carpet_polygon()
 	var rug_center := Vector2(0.0, 92.0)
 	if not rug_poly.is_empty():
@@ -86,34 +96,44 @@ func _draw() -> void:
 			_draw_velvet_stanchions(rug_center)
 
 	# Soft contact shadow behind the frame.
-	draw_rect(Rect2(ART_FRAME.position + Vector2(2.5, 4.0), ART_FRAME.size), Color(0.20, 0.17, 0.14, 0.18), true)
+	var shadow_tint := Color(0.16, 0.32, 0.42, 0.22) if theme_id == "north_pole_ice_cave" else Color(0.20, 0.17, 0.14, 0.18)
+	draw_rect(Rect2(frame_r.position + Vector2(2.5, 4.0), frame_r.size), shadow_tint, true)
 
-	if theme_id == "la_modern":
+	if theme_id == "north_pole_ice_cave":
+		# Sculpted crystalline glacier-ice block vitrine with frosty cyan bevels.
+		draw_rect(frame_r, Color("#4D7B93"), true)
+		draw_rect(frame_r.grow(-2.0), Color("#C2E4F2") if not visited else Color("#AEE0D6"), true)
+		draw_rect(frame_r.grow(-4.8), Color("#7FAAC0"), true)
+		draw_rect(frame_r.grow(-6.2), Color("#EFFAFE"), true)
+	elif theme_id == "la_modern":
 		# Contemporary shadow-box float frame.
-		draw_rect(ART_FRAME, Color("#2A2E35"), true)
-		draw_rect(ART_FRAME.grow(-2.5), Color("#FAFAFA"), true)
+		draw_rect(frame_r, Color("#2A2E35"), true)
+		draw_rect(frame_r.grow(-2.5), Color("#FAFAFA"), true)
 	elif theme_id == "ny_natural_history":
 		# Dark walnut & brass specimen vitrine frame.
-		draw_rect(ART_FRAME, Color("#493220"), true)
-		draw_rect(ART_FRAME.grow(-2.2), Color("#B89655"), true)
-		draw_rect(ART_FRAME.grow(-4.5), Color("#5E412B"), true)
-		draw_rect(ART_FRAME.grow(-6.0), Color("#EFE7D6"), true)
+		draw_rect(frame_r, Color("#493220"), true)
+		draw_rect(frame_r.grow(-2.2), Color("#B89655"), true)
+		draw_rect(frame_r.grow(-4.5), Color("#5E412B"), true)
+		draw_rect(frame_r.grow(-6.0), Color("#EFE7D6"), true)
 	else:
 		# Gilt-bronze & walnut museum frame with linen mat.
-		draw_rect(ART_FRAME, Color("#5A4730"), true)
-		draw_rect(ART_FRAME.grow(-1.8), Color("#C2A262") if visited else Color("#B39356"), true)
-		draw_rect(ART_FRAME.grow(-4.5), Color("#7A6136"), true)
-		draw_rect(ART_FRAME.grow(-6.0), Color("#F2ECE0"), true)
+		draw_rect(frame_r, Color("#5A4730"), true)
+		draw_rect(frame_r.grow(-1.8), Color("#C2A262") if visited else Color("#B39356"), true)
+		draw_rect(frame_r.grow(-4.5), Color("#7A6136"), true)
+		draw_rect(frame_r.grow(-6.0), Color("#F2ECE0"), true)
 
 	if artwork_texture:
-		draw_texture_rect(artwork_texture, ART_IMAGE, false)
-	draw_rect(ART_IMAGE, Color(0.16, 0.14, 0.11, 0.28), false, 1.0)
+		draw_texture_rect(artwork_texture, image_r, false)
+	draw_rect(image_r, Color(0.16, 0.14, 0.11, 0.28), false, 1.0)
+	if theme_id == "north_pole_ice_cave":
+		draw_line(image_r.position + Vector2(4.0, 14.0), image_r.position + Vector2(18.0, 4.0), Color(1.0, 1.0, 1.0, 0.55), 1.6)
+		draw_line(image_r.position + Vector2(10.0, 18.0), image_r.position + Vector2(26.0, 6.0), Color(1.0, 1.0, 1.0, 0.35), 1.1)
 
 	# Small brass gallery placard beside or beneath the frame.
 	var placard := (
-		Rect2(49.0, 22.0, 16.0, 11.0)
+		Rect2(frame_r.end.x + 6.0, frame_r.end.y - 24.0, 16.0, 11.0)
 		if absf(rug_center.x) < 40.0
-		else Rect2(-8.0, 61.0, 16.0, 11.0)
+		else Rect2(-8.0, frame_r.end.y + 5.0, 16.0, 11.0)
 	)
 	draw_rect(Rect2(placard.position + Vector2(1.0, 1.5), placard.size), Color(0.2, 0.17, 0.13, 0.16), true)
 	draw_rect(placard, Color("#CBB077"), true)
@@ -124,7 +144,7 @@ func _draw() -> void:
 	_draw_caption(rug_center)
 
 	if visited:
-		var seal_pos := Vector2(ART_FRAME.end.x - 3.0, ART_FRAME.position.y + 5.0)
+		var seal_pos := Vector2(frame_r.end.x - 3.0, frame_r.position.y + 5.0)
 		draw_circle(seal_pos + Vector2(1.0, 1.5), 11.5, Color(0.15, 0.13, 0.11, 0.22))
 		draw_circle(seal_pos, 11.5, Color("#3E6B56"))
 		draw_arc(seal_pos, 9.5, 0.0, TAU, 24, Color("#EFE8D8"), 1.3)
@@ -138,9 +158,9 @@ func _draw() -> void:
 			2.1
 		)
 	elif view_progress > 0.0:
-		var bar_rect := Rect2(-46.0, ART_FRAME.end.y + 8.0, 92.0, 7.0)
+		var bar_rect := Rect2(-46.0, frame_r.end.y + 8.0, 92.0, 7.0)
 		if absf(rug_center.x) >= 40.0:
-			bar_rect.position.y = ART_FRAME.end.y + 16.0
+			bar_rect.position.y = frame_r.end.y + 16.0
 		draw_rect(bar_rect.grow(1.5), Color(0.96, 0.94, 0.89, 0.92), true)
 		draw_rect(bar_rect, Color("#D6CEBE"), true)
 		draw_rect(Rect2(bar_rect.position, Vector2(bar_rect.size.x * view_progress, bar_rect.size.y)), Color("#8C3B4A"), true)
@@ -171,6 +191,18 @@ func _draw_viewing_rug(poly: PackedVector2Array) -> Vector2:
 		var offset := p - center
 		inner_poly.append(center + offset * Vector2(0.89, 0.82))
 		core_poly.append(center + offset * Vector2(0.80, 0.68))
+
+	if theme_id == "north_pole_ice_cave":
+		# Frosted expedition snow-and-ice viewing zone with braided polar rope border.
+		draw_colored_polygon(shadow_poly, Color(0.18, 0.35, 0.46, 0.16))
+		draw_colored_polygon(poly, Color("#C3DFEE") if not visited else Color("#B3DCD3"))
+		var np_outer := poly.duplicate()
+		np_outer.append(poly[0])
+		draw_polyline(np_outer, Color("#56849C") if not visited else Color("#3E6B56"), 1.8)
+		var np_inner := inner_poly.duplicate()
+		np_inner.append(inner_poly[0])
+		draw_polyline(np_inner, Color(0.95, 0.99, 1.0, 0.78), 1.3)
+		return center
 
 	if theme_id == "la_modern":
 		# Minimalist contemporary floor-tape viewing zone on polished concrete.
@@ -211,20 +243,21 @@ func _draw_viewing_rug(poly: PackedVector2Array) -> Vector2:
 	return center
 
 func _draw_velvet_stanchions(rug_center: Vector2) -> void:
+	var frame_r := _frame_rect()
 	var post_a: Vector2
 	var post_b: Vector2
 	var sag := Vector2(0.0, 5.5)
 	if absf(rug_center.x) < 40.0:
-		var y := 62.5
-		post_a = Vector2(-34.0, y)
-		post_b = Vector2(34.0, y)
+		var y := frame_r.end.y + 8.5 if rug_center.y >= 0.0 else frame_r.position.y - 8.5
+		post_a = Vector2(-36.0, y)
+		post_b = Vector2(36.0, y)
 	elif rug_center.x > 0.0:
-		var x := 49.0
+		var x := frame_r.end.x + 6.0
 		post_a = Vector2(x, -32.0)
 		post_b = Vector2(x, 32.0)
 		sag = Vector2(3.5, 4.0)
 	else:
-		var x := -50.0
+		var x := frame_r.position.x - 7.0
 		post_a = Vector2(x, -32.0)
 		post_b = Vector2(x, 32.0)
 		sag = Vector2(-3.5, 4.0)
@@ -236,7 +269,8 @@ func _draw_velvet_stanchions(rug_center: Vector2) -> void:
 		var pt := post_a.lerp(post_b, t) + Vector2(0.0, -5.0) + sag * sin(t * PI)
 		rope_pts.append(pt)
 	draw_polyline(rope_pts, Color(0.20, 0.16, 0.13, 0.18), 3.0)
-	draw_polyline(rope_pts, Color("#7D3240"), 2.2)
+	var rope_col := Color("#C86438") if theme_id == "north_pole_ice_cave" else Color("#7D3240")
+	draw_polyline(rope_pts, rope_col, 2.2)
 
 	for post in [post_a, post_b]:
 		draw_circle(post + Vector2(0.8, 1.2), 3.4, Color(0.20, 0.17, 0.13, 0.22))
@@ -245,6 +279,7 @@ func _draw_velvet_stanchions(rug_center: Vector2) -> void:
 		draw_circle(post + Vector2(0.0, -7.0), 2.0, Color("#E5CA8A"))
 
 func _draw_caption(rug_center: Vector2) -> void:
+	var frame_r := _frame_rect()
 	var font: Font = SERIF_FONT if SERIF_FONT != null else ThemeDB.fallback_font
 	var room_size := font.get_string_size(room_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
 	var title_size := font.get_string_size(artwork_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
@@ -252,10 +287,10 @@ func _draw_caption(rug_center: Vector2) -> void:
 	var pill_x := -pill_w * 0.5
 	# Shift side-wall captions slightly away from outer boundary walls.
 	if rug_center.x > 40.0:
-		pill_x = maxf(pill_x, ART_FRAME.position.x - 4.0)
+		pill_x = maxf(pill_x, frame_r.position.x - 4.0)
 	elif rug_center.x < -40.0:
-		pill_x = minf(pill_x, ART_FRAME.end.x + 4.0 - pill_w)
-	var pill_rect := Rect2(pill_x, ART_FRAME.position.y - 31.0, pill_w, 25.0)
+		pill_x = minf(pill_x, frame_r.end.x + 4.0 - pill_w)
+	var pill_rect := Rect2(pill_x, frame_r.position.y - 31.0, pill_w, 25.0)
 	var center_x := pill_rect.get_center().x
 	draw_rect(pill_rect, Color(0.96, 0.94, 0.89, 0.88), true)
 	draw_rect(pill_rect, Color(0.68, 0.62, 0.53, 0.45), false, 1.0)

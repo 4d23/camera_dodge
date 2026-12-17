@@ -72,6 +72,12 @@ func _draw() -> void:
 		"amnh_fossil_loop":
 			_draw_amnh_fossil_loop_floor()
 			return
+		"arctic_ice_cave":
+			_draw_arctic_ice_cave_floor()
+			return
+	if theme_id == "north_pole_ice_cave":
+		_draw_arctic_ice_cave_floor()
+		return
 	if theme_id == "la_modern":
 		_draw_la_modern_floor()
 		return
@@ -450,3 +456,114 @@ func _draw_amnh_fossil_loop_floor() -> void:
 	_draw_floor_inscription("HALL OF SAURISCHIAN DINOSAURS", Vector2(870.0, 625.0), Color(0.38, 0.30, 0.20, 0.65), 11)
 	_draw_floor_inscription("HALL OF ORNITHISCHIAN DINOSAURS", Vector2(1610.0, 625.0), Color(0.38, 0.30, 0.20, 0.65), 11)
 	_draw_floor_inscription("4F  ·  DINOSAUR FOSSIL LOOP", Vector2(1240.0, 355.0), Color(0.42, 0.34, 0.22, 0.62), 14)
+
+func _draw_arctic_ice_cave_floor() -> void:
+	draw_rect(WORLD_RECT, Color("#8EB4C8"))
+	draw_rect(FLOOR_RECT, Color("#E0EFF7"))
+
+	# Crystalline glacier slab mosaic with pale frost seams & subsurface fractures.
+	var slab := 210.0
+	var cols := ceili(FLOOR_RECT.size.x / slab)
+	var rows := ceili(FLOOR_RECT.size.y / slab)
+	for col in cols:
+		for row in rows:
+			if (col * 3 + row * 2) % 2 == 1:
+				var cell := Rect2(
+					FLOOR_RECT.position + Vector2(col * slab, row * slab),
+					Vector2(slab, slab)
+				).intersection(FLOOR_RECT)
+				draw_rect(cell, Color("#D7EAF4"))
+	var seam_col := Color(0.44, 0.68, 0.81, 0.34)
+	var x := FLOOR_RECT.position.x + slab
+	while x < FLOOR_RECT.end.x - 1.0:
+		draw_line(Vector2(x, FLOOR_RECT.position.y), Vector2(x, FLOOR_RECT.end.y), seam_col, 1.2)
+		x += slab
+	var y := FLOOR_RECT.position.y + slab
+	while y < FLOOR_RECT.end.y - 1.0:
+		draw_line(Vector2(FLOOR_RECT.position.x, y), Vector2(FLOOR_RECT.end.x, y), seam_col, 1.2)
+		y += slab
+
+	# Deterministic branching glacier frost cracks across the ice floor.
+	for i in 18:
+		var cx := 210.0 + fmod(float(i * 257 + 83), 1960.0)
+		var cy := 210.0 + fmod(float(i * 193 + 59), 1380.0)
+		var a0 := float((i * 47) % 360) * PI / 180.0
+		var p0 := Vector2(cx, cy)
+		var p1 := p0 + Vector2.from_angle(a0) * 68.0
+		var p2 := p1 + Vector2.from_angle(a0 + 0.45) * 48.0
+		var p3 := p1 + Vector2.from_angle(a0 - 0.62) * 34.0
+		draw_line(p0, p1, Color(0.48, 0.72, 0.84, 0.38), 1.4)
+		draw_line(p1, p2, Color(0.48, 0.72, 0.84, 0.32), 1.1)
+		draw_line(p1, p3, Color(0.96, 0.995, 1.0, 0.65), 1.1)
+
+	# 1. West Expedition Airlock duckboard threshold mat.
+	var airlock := Rect2(105.0, 670.0, 390.0, 460.0)
+	draw_rect(airlock, Color("#CFE4EE"))
+	draw_rect(airlock.grow(-14.0), Color("#D8CCB4"))
+	draw_rect(airlock.grow(-14.0), Color("#8B7253"), false, 1.8)
+	var plank_y := airlock.position.y + 26.0
+	while plank_y < airlock.end.y - 20.0:
+		draw_line(Vector2(airlock.position.x + 18.0, plank_y), Vector2(airlock.end.x - 18.0, plank_y), Color(0.48, 0.38, 0.26, 0.28), 1.1)
+		plank_y += 22.0
+	_draw_floor_inscription("EXPEDITION AIRLOCK", Vector2(300.0, 1085.0), Color(0.32, 0.40, 0.46, 0.68), 11)
+
+	# 2. North-West Meteorite Crater Vault concentric fractured-ice impact basin.
+	var crater_c := Vector2(820.0, 330.0)
+	draw_circle(crater_c, 195.0, Color("#CCE2EE"))
+	draw_arc(crater_c, 195.0, 0.0, TAU, 64, Color(0.42, 0.65, 0.78, 0.48), 2.0)
+	draw_circle(crater_c, 132.0, Color("#B7D6E6"))
+	draw_arc(crater_c, 132.0, 0.0, TAU, 48, Color(0.95, 0.99, 1.0, 0.72), 1.5)
+	draw_circle(crater_c, 78.0, Color("#96BFD4"))
+	_draw_floor_inscription("METEORITE CRATER VAULT", crater_c + Vector2(0.0, 166.0), Color(0.24, 0.42, 0.53, 0.68), 12)
+
+	# 3. South-West Ancient Skeleton Cavern excavated permafrost basin.
+	var skel_pit := Rect2(340.0, 1250.0, 580.0, 390.0)
+	draw_rect(skel_pit, Color("#C7DFEC"))
+	draw_rect(skel_pit.grow(-12.0), Color("#BBD7E6"))
+	draw_rect(skel_pit, Color(0.42, 0.65, 0.78, 0.52), false, 1.8)
+	_draw_floor_inscription("ANCIENT SKELETON CAVERN", Vector2(630.0, 1608.0), Color(0.24, 0.42, 0.53, 0.66), 12)
+
+	# 4. Central Permafrost Mammoth Rotunda surrounded by ice stalagmite pillars.
+	var mam_c := Vector2(1220.0, 900.0)
+	draw_circle(mam_c, 305.0, Color("#EAF6FC"))
+	draw_arc(mam_c, 305.0, 0.0, TAU, 72, Color("#6F9EB6"), 2.2)
+	draw_arc(mam_c, 286.0, 0.0, TAU, 72, Color(0.96, 0.995, 1.0, 0.85), 1.4)
+	draw_circle(mam_c, 155.0, Color("#D5EAF5"))
+	draw_arc(mam_c, 155.0, 0.0, TAU, 56, Color(0.44, 0.67, 0.80, 0.45), 1.5)
+	_draw_floor_inscription("PERMAFROST MAMMOTH ROTUNDA", mam_c + Vector2(0.0, 245.0), Color(0.24, 0.43, 0.54, 0.68), 13)
+
+	# 5. North-East Enclosed Frozen Alien Grotto (single-arch bioluminescent deep-ice chamber: x=1480..2140, y=150..610).
+	var grotto := Rect2(1480.0, 150.0, 660.0, 460.0)
+	draw_rect(grotto, Color("#1C3347"))
+	draw_rect(grotto.grow(-10.0), Color(0.46, 0.84, 0.88, 0.38), false, 1.4)
+	var crystal_cols := [Color(0.56, 0.96, 0.86, 0.82), Color(0.68, 0.88, 1.0, 0.80), Color(0.92, 0.99, 1.0, 0.75)]
+	for i in 42:
+		var gx := grotto.position.x + 28.0 + fmod(float(i * 103 + 29), grotto.size.x - 56.0)
+		var gy := grotto.position.y + 26.0 + fmod(float(i * 79 + 17), grotto.size.y - 52.0)
+		var gr := 2.0 + float(i % 3) * 1.0
+		var gc: Color = crystal_cols[i % 3]
+		draw_circle(Vector2(gx, gy), gr * 2.5, Color(gc.r, gc.g, gc.b, 0.16))
+		draw_circle(Vector2(gx, gy), gr, gc)
+	_draw_floor_inscription("FROZEN ALIEN GROTTO", Vector2(1810.0, 548.0), Color(0.76, 0.96, 0.94, 0.78), 12)
+
+	# 6. East Sub-Glacial Saucer Trench & South-East Abandoned Science Team Camp.
+	var saucer_c := Vector2(1980.0, 820.0)
+	draw_circle(saucer_c, 165.0, Color("#C3DCEB"))
+	draw_circle(saucer_c, 92.0, Color(0.95, 0.82, 0.52, 0.22))
+	draw_arc(saucer_c, 165.0, 0.0, TAU, 56, Color(0.38, 0.60, 0.74, 0.45), 1.6)
+	_draw_floor_inscription("SUB-GLACIAL ANOMALY", saucer_c + Vector2(0.0, 136.0), Color(0.24, 0.42, 0.53, 0.66), 11)
+
+	var camp := Rect2(1580.0, 1230.0, 580.0, 410.0)
+	draw_rect(camp, Color("#CFE4F0"))
+	draw_rect(camp.grow(-10.0), Color(0.78, 0.42, 0.24, 0.48), false, 1.8)
+	_draw_floor_inscription("ABANDONED SCIENCE TEAM CAMP", Vector2(1870.0, 1608.0), Color(0.26, 0.42, 0.52, 0.68), 12)
+
+	# Soft Aurora Borealis skylight shafts filtering across the glacier floor.
+	for beam_x in [460.0, 1090.0, 1690.0]:
+		var poly := PackedVector2Array([
+			Vector2(beam_x, 120.0),
+			Vector2(beam_x + 170.0, 120.0),
+			Vector2(beam_x + 310.0, 620.0),
+			Vector2(beam_x + 140.0, 620.0),
+		])
+		draw_colored_polygon(poly, Color(0.64, 0.96, 0.88, 0.12))

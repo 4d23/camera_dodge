@@ -124,7 +124,7 @@ func focus_stage(index: int, instant := false) -> void:
 	# Bias slightly toward the North Atlantic neighborhood so neighboring pins stay visible too.
 	var desired_yaw := -lon
 	target_yaw = globe_yaw + wrapf(desired_yaw - globe_yaw, -PI, PI)
-	target_pitch = clampf(lat * 0.68, -0.65, 0.82)
+	target_pitch = clampf(lat * 0.68, -0.65, 1.05)
 	auto_tweening = not instant
 	if instant:
 		globe_yaw = target_yaw
@@ -138,7 +138,7 @@ func rotate_by(delta_yaw: float, delta_pitch := 0.0) -> void:
 	yaw_velocity = 0.0
 	pitch_velocity = 0.0
 	globe_yaw += delta_yaw
-	globe_pitch = clampf(globe_pitch + delta_pitch, -0.75, 0.88)
+	globe_pitch = clampf(globe_pitch + delta_pitch, -0.75, 1.12)
 	_apply_sphere_basis()
 	if overlay_canvas != null:
 		overlay_canvas.queue_redraw()
@@ -206,7 +206,7 @@ func _process(delta: float) -> void:
 		_apply_sphere_basis()
 	elif absf(yaw_velocity) > 0.001 or absf(pitch_velocity) > 0.001:
 		globe_yaw += yaw_velocity * delta
-		globe_pitch = clampf(globe_pitch + pitch_velocity * delta, -0.75, 0.88)
+		globe_pitch = clampf(globe_pitch + pitch_velocity * delta, -0.75, 1.12)
 		yaw_velocity = move_toward(yaw_velocity, 0.0, delta * 3.8)
 		pitch_velocity = move_toward(pitch_velocity, 0.0, delta * 3.8)
 		_apply_sphere_basis()
@@ -232,7 +232,7 @@ func _gui_input(event: InputEvent) -> void:
 			drag_moved_px += mm.relative.length()
 			var sens := 0.0058
 			globe_yaw += mm.relative.x * sens
-			globe_pitch = clampf(globe_pitch + mm.relative.y * sens, -0.75, 0.88)
+			globe_pitch = clampf(globe_pitch + mm.relative.y * sens, -0.75, 1.12)
 			yaw_velocity = clampf(mm.relative.x * 0.22, -3.2, 3.2)
 			pitch_velocity = clampf(mm.relative.y * 0.16, -2.0, 2.0)
 			_apply_sphere_basis()
@@ -399,7 +399,9 @@ func _draw_city_landmark_and_pin(c: Control, idx: int, rot_p: Vector3) -> void:
 	var pill_size := Vector2(tsize.x + 20.0, 24.0)
 	# Place pill cleanly below the pin (or left/right near coastlines to avoid crowding).
 	var pill_offset := Vector2(-pill_size.x * 0.5, 11.0)
-	if float(st.get("lon", 0.0)) < -100.0:
+	if float(st.get("lat", 0.0)) > 75.0:
+		pill_offset = Vector2(16.0, -14.0)
+	elif float(st.get("lon", 0.0)) < -100.0:
 		pill_offset = Vector2(-pill_size.x - 10.0, -6.0)
 	elif float(st.get("lon", 0.0)) > -10.0:
 		pill_offset = Vector2(14.0, -8.0)

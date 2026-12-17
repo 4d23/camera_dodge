@@ -126,6 +126,26 @@
 	  "cooldown_max": 3.0,
 	  "view_radius": 180.0,
 	  "fov_degrees": 120.0
+	},
+	"drunk_orca": {
+	  "speed_multiplier": 0.62,
+	  "hangout_pod_min": 2,
+	  "hangout_pod_max": 4,
+	  "hangout_radius": 135.0,
+	  "sway_amplitude": 34.0,
+	  "sway_frequency": 2.2,
+	  "stumble_pause_min": 1.6,
+	  "stumble_pause_max": 3.2,
+	  "takes_photos": true,
+	  "travel_photo_min": 3.8,
+	  "travel_photo_max": 7.2,
+	  "aim_duration": 1.45,
+	  "view_radius": 195.0,
+	  "fov_degrees": 95.0,
+	  "collision_radius": 38.0,
+	  "knockback_speed": 340.0,
+	  "knockback_duration": 0.18,
+	  "knockback_cooldown": 1.2
 	}
   }
 }

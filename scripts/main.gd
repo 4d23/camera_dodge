@@ -399,6 +399,11 @@ func _build_player() -> void:
 	player.set_script(load("res://scripts/player.gd"))
 	player.configure(game_params.get("player", {}))
 	add_child(player)
+	var player_outfit := String(active_stage.get("player_outfit", ""))
+	if player_outfit != "" and player.has_method("set_outfit"):
+		player.set_outfit(player_outfit)
+	if bool(active_stage.get("slippery_ice", false)) and player.has_method("set_slippery_ice"):
+		player.set_slippery_ice(true)
 	var collision := CollisionShape2D.new()
 	var shape := CircleShape2D.new()
 	shape.radius = player.FOOT_COLLISION_RADIUS
@@ -744,6 +749,7 @@ func _spawn_crowd() -> void:
 		if attraction.floor == current_floor:
 			attraction_positions.append(attraction.position)
 	var positions: Array[Vector2] = []
+	var no_tour_guide := bool(active_stage.get("no_tour_guide", false))
 	var elderly_members_left := 0
 	var elderly_member_index := 0
 	var elderly_group_total := 0
@@ -751,6 +757,11 @@ func _spawn_crowd() -> void:
 	var elderly_group_seed := 0
 	var elderly_guide: CameraTourist
 	var elderly_previous_member: CameraTourist
+	var orca_members_left := 0
+	var orca_member_index := 0
+	var orca_pod_points: Array[Vector2] = []
+	var orca_pod_anchor := Vector2.ZERO
+	var orca_pod_seed := 0
 	var regulars_spawned := 0
 	var minimum_regulars := int(game_params.crowd.get("minimum_regular_photographers", 0))
 	for index in crowd_count:
@@ -759,9 +770,14 @@ func _spawn_crowd() -> void:
 		var remaining_slots := crowd_count - index
 		var regulars_needed := maxi(minimum_regulars - regulars_spawned, 0)
 		var has_room_for_full_group := remaining_slots - elderly_minimum_size >= regulars_needed
-		var must_spawn_regular := elderly_members_left <= 0 and remaining_slots <= regulars_needed
-		var tourist_type := "elderly" if elderly_members_left > 0 else "regular"
-		if elderly_members_left <= 0 and not must_spawn_regular:
+		var in_active_pod := elderly_members_left > 0 or orca_members_left > 0
+		var must_spawn_regular := not in_active_pod and remaining_slots <= regulars_needed
+		var tourist_type := "regular"
+		if elderly_members_left > 0:
+			tourist_type = "elderly"
+		elif orca_members_left > 0:
+			tourist_type = "drunk_orca"
+		elif not must_spawn_regular:
 			tourist_type = _pick_tourist_type(rng, has_room_for_full_group)
 		var spawn_position: Vector2
 		var tourist_seed := rng.randi()
@@ -777,6 +793,21 @@ func _spawn_crowd() -> void:
 			tourist_seed = elderly_group_seed + elderly_member_index * 7919
 			elderly_member_index += 1
 			elderly_members_left -= 1
+		elif tourist_type == "drunk_orca":
+			if orca_members_left <= 0:
+				var orca_params: Dictionary = game_params.tourist_types.get("drunk_orca", {})
+				var pod_min := int(orca_params.get("hangout_pod_min", 2))
+				var pod_max := int(orca_params.get("hangout_pod_max", 4))
+				var max_allowed := maxi(remaining_slots - regulars_needed, 1)
+				orca_members_left = mini(rng.randi_range(pod_min, pod_max), max_allowed)
+				orca_member_index = 0
+				orca_pod_points = _sample_elderly_cluster_positions(rng, positions, orca_members_left)
+				orca_pod_anchor = orca_pod_points[0]
+				orca_pod_seed = rng.randi()
+			spawn_position = orca_pod_points[orca_member_index]
+			tourist_seed = orca_pod_seed + orca_member_index * 6151
+			orca_member_index += 1
+			orca_members_left -= 1
 		else:
 			spawn_position = _sample_crowd_position(rng, positions)
 		if tourist_type == "regular":
@@ -785,7 +816,8 @@ func _spawn_crowd() -> void:
 		var tourist := TOURIST_SCRIPT.new()
 		crowd_nodes.append(tourist)
 		tourist.position = spawn_position
-		var is_tour_guide := tourist_type == "elderly" and elderly_member_index == 1
+		var is_cluster_anchor := tourist_type == "elderly" and elderly_member_index == 1
+		var is_tour_guide := is_cluster_anchor and not no_tour_guide
 		var spawn_config := {
 			"player": player,
 			"attractions": attraction_positions,
@@ -797,19 +829,19 @@ func _spawn_crowd() -> void:
 			"outfit_set": String(active_stage.get("outfit_set", "")),
 			"type_params": game_params.tourist_types[tourist_type],
 			"is_tour_guide": is_tour_guide,
-			"group_guide": elderly_guide,
-			"previous_group_member": elderly_previous_member,
+			"is_cluster_anchor": is_cluster_anchor,
+			"group_guide": null if is_cluster_anchor else elderly_guide,
+			"previous_group_member": null if is_cluster_anchor else elderly_previous_member,
 			"group_slot_index": elderly_member_index - 1,
 			"group_member_total": elderly_group_total,
+			"hangout_anchor": orca_pod_anchor if tourist_type == "drunk_orca" else spawn_position,
 			"crowd": crowd_nodes,
 			"navigation": tourist_navigation
 		}
 		tourist.setup(spawn_config)
-		if is_tour_guide:
+		if is_cluster_anchor:
 			elderly_guide = tourist
 			elderly_previous_member = tourist
-			# If the guide spawned right next to an artwork, let half of groups start
-			# mid-lecture so visitors find live docent talks already underway!
 			for attr_idx in attraction_positions.size():
 				if spawn_position.distance_to(attraction_positions[attr_idx]) <= 185.0 and rng.randf() < 0.55:
 					tourist.destination_index = attr_idx
@@ -821,7 +853,7 @@ func _spawn_crowd() -> void:
 					break
 		elif tourist_type == "elderly":
 			elderly_previous_member = tourist
-		elif tourist_type == "regular":
+		elif tourist_type == "regular" or tourist_type == "drunk_orca":
 			# Stagger initial photo timers so photographers across the floor shoot naturally out of phase.
 			tourist.travel_photo_timer = rng.randf_range(0.8, float(game_params.tourist.travel_photo_max))
 		tourist.photographed.connect(_on_photographed.bind(tourist))
@@ -1454,6 +1486,13 @@ func _describe_photobomb_location(p_pos: Vector2, level: MuseumLevel) -> String:
 			return "Cour Carrée Courtyard"
 		if level.plan_style == "amnh_ocean" and p_pos.distance_to(Vector2(420.0, 900.0)) < 265.0:
 			return "Roosevelt Rotunda"
+		if level.plan_style == "arctic_ice_cave":
+			if Rect2(1480.0, 150.0, 660.0, 460.0).has_point(p_pos):
+				return "Inside Frozen Alien Grotto"
+			if p_pos.distance_to(Vector2(1220.0, 900.0)) < 305.0:
+				return "Permafrost Mammoth Rotunda"
+			if p_pos.distance_to(Vector2(820.0, 330.0)) < 195.0:
+				return "Meteorite Crater Vault"
 	var nearest_dist := INF
 	var nearest_title := ""
 	for attr in attractions:
@@ -1522,14 +1561,18 @@ func _record_photobomb_snapshot(source_tourist: CameraTourist, funny_idx: int) -
 			"foot_pos": fpos,
 			"texture": spr.texture,
 			"flip_h": spr.flip_h,
-			"sprite_height": float(CameraTourist.SPRITE_HEIGHTS.get(npc._art_type(), 80.0)),
+			"sprite_height": npc.sprite_height_px() if npc.has_method("sprite_height_px") else float(CameraTourist.SPRITE_HEIGHTS.get(npc._art_type(), 80.0)),
 			"is_photographer": npc == source_tourist,
 		})
 
 	var by_influencer := source_tourist != null and is_instance_valid(source_tourist) and source_tourist.tourist_type == "influencer"
 	var loc_title := _describe_photobomb_location(p_pos, level)
 	var pose_caption: String = player.funny_pose_caption(funny_idx) if player.has_method("funny_pose_caption") else "Startled Pose"
-	var pose_tex: Texture2D = player.funny_pose_texture(funny_idx) if player.has_method("funny_pose_texture") else PLAYER_FRONT_TEXTURE
+	var pose_tex: Texture2D = (
+		player.get_funny_pose_texture(funny_idx)
+		if player.has_method("get_funny_pose_texture")
+		else (player.funny_pose_texture(funny_idx) if player.has_method("funny_pose_texture") else PLAYER_FRONT_TEXTURE)
+	)
 	var face_left := false
 	if source_tourist != null and is_instance_valid(source_tourist):
 		face_left = source_tourist.global_position.x < p_pos.x
