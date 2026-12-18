@@ -3,13 +3,16 @@ extends Control
 ## World Museum Tour Menu: Option 3 Rotatable 3D Diorama Earth Globe +
 ## Option 1 Archival Museum Dossier Card + Multi-City Collection Gallery.
 
-const SERIF_FONT := preload("res://assets/fonts/LibreBaskerville.ttf")
-const SERIF_ITALIC_FONT := preload("res://assets/fonts/LibreBaskerville-Italic.ttf")
+const UI_THEME := preload("res://scripts/ui_theme.gd")
+const SERIF_FONT := UI_THEME.SERIF_FONT
+const SERIF_ITALIC_FONT := UI_THEME.SERIF_ITALIC_FONT
 const PLAYER_FRONT_TEXTURE := preload("res://assets/player/player_front.png")
 const PLAYER_ARCTIC_FRONT_TEXTURE := preload("res://assets/player/arctic/player_front.png")
 const STAGE_CATALOG := preload("res://scripts/stage_catalog.gd")
 const GLOBE_VIEW_SCRIPT := preload("res://scripts/globe_view.gd")
 const MAIN_SCENE_PATH := "res://main.tscn"
+
+static var _texture_cache: Dictionary = {}
 
 var progress: Dictionary = {}
 var view_mode := "stages" # "stages" or "gallery"
@@ -79,11 +82,15 @@ func _draw() -> void:
 	draw_rect(outer, Color("#BFA97A"), false, 1.6)
 	draw_rect(outer.grow(-6.0), Color("#D2C7B2"), false, 1.0)
 
+static func _cached_texture(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if not _texture_cache.has(path):
+		_texture_cache[path] = load(path)
+	return _texture_cache[path]
+
 func _style_serif(control: Control, font_size: int, color: Color, italic := false) -> void:
-	var font: Font = SERIF_ITALIC_FONT if italic else SERIF_FONT
-	control.add_theme_font_override("font", font)
-	control.add_theme_font_size_override("font_size", font_size)
-	control.add_theme_color_override("font_color", color)
+	UI_THEME.style_text(control, font_size, color, italic)
 
 func show_gallery(filter_key := "all") -> void:
 	view_mode = "gallery"
@@ -479,7 +486,7 @@ func _populate_dossier_card() -> void:
 	art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art_rect.clip_contents = true
-	art_rect.texture = load(String(stage.artwork_path))
+	art_rect.texture = _cached_texture(String(stage.artwork_path))
 	art_rect.position = Vector2(12.0, 12.0)
 	art_rect.size = frame_outer.size - Vector2(24.0, 24.0)
 	art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -732,7 +739,7 @@ func _build_gallery_tile(entry: Dictionary, index: int, discovered: bool, rect: 
 			prop_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			prop_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			prop_tex.clip_contents = true
-			prop_tex.texture = load(String(entry.texture_path))
+			prop_tex.texture = _cached_texture(String(entry.texture_path))
 			prop_tex.position = Vector2(10.0, 6.0)
 			prop_tex.size = recess.size - Vector2(20.0, 12.0)
 			prop_tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -760,7 +767,7 @@ func _build_gallery_tile(entry: Dictionary, index: int, discovered: bool, rect: 
 			art_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			art_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			art_tex.clip_contents = true
-			art_tex.texture = load(String(entry.texture_path))
+			art_tex.texture = _cached_texture(String(entry.texture_path))
 			art_tex.position = Vector2(pad, pad)
 			art_tex.size = f_outer.size - Vector2(pad * 2.0, pad * 2.0)
 			art_tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -873,13 +880,13 @@ func _populate_detail_panel() -> void:
 			prop_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			prop_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			prop_img.clip_contents = true
-			prop_img.texture = load(String(entry.texture_path))
+			prop_img.texture = _cached_texture(String(entry.texture_path))
 			prop_img.position = Vector2(64.0, 32.0)
 			prop_img.size = stage_box.size - Vector2(128.0, 64.0)
 			prop_img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			stage_box.add_child(prop_img)
 		else:
-			var loaded_tex: Texture2D = load(String(entry.texture_path))
+			var loaded_tex: Texture2D = _cached_texture(String(entry.texture_path))
 			var tex_aspect := 0.85
 			if loaded_tex != null and loaded_tex.get_height() > 0:
 				tex_aspect = clampf(float(loaded_tex.get_width()) / float(loaded_tex.get_height()), 0.62, 1.55)

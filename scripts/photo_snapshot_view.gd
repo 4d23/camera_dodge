@@ -516,7 +516,7 @@ func _draw_world_tourist_in_photo(c: Control, npc_item: Dictionary, origin: Vect
 	var draw_h := sprite_h
 	var draw_w := draw_h * float(tex.get_width()) / maxf(float(tex.get_height()), 1.0)
 	c.draw_set_transform(foot_screen, 0.0, Vector2(1.0, 0.36))
-	c.draw_circle(Vector2.ZERO, 13.0 * zoom, Color(0.28, 0.23, 0.17, 0.20))
+	c.draw_circle(Vector2.ZERO, maxf(13.0 * zoom, draw_w * 0.34), Color(0.28, 0.23, 0.17, 0.20))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var dest := Rect2(Vector2(foot_screen.x - draw_w * 0.5, foot_screen.y - draw_h), Vector2(draw_w, draw_h))
 	if bool(npc_item.get("flip_h", false)):

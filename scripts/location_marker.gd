@@ -7,6 +7,7 @@ const STAIRS_UP_TEXTURE := preload("res://assets/scene/props/stairs_up.png")
 const STAIRS_DOWN_TEXTURE := preload("res://assets/scene/props/stairwell.png")
 const ENTRANCE_COLOR := Color("#5B7D8C")
 const EXIT_COLOR := Color("#3F6E57")
+const EXIT_LOCKED_COLOR := Color("#8A444F")
 const STAIRS_COLOR := Color("#8B6E4E")
 
 @export_enum("Entrance", "Exit", "Stairs") var marker_type := "Stairs":
@@ -19,6 +20,13 @@ const STAIRS_COLOR := Color("#8B6E4E")
 		queue_redraw()
 
 var theme_id := "louvre"
+var exit_locked := false
+
+func set_exit_locked(locked: bool) -> void:
+	if exit_locked == locked:
+		return
+	exit_locked = locked
+	queue_redraw()
 
 func _ready() -> void:
 	z_as_relative = false
@@ -31,7 +39,7 @@ func marker_color() -> Color:
 		"Entrance":
 			return ENTRANCE_COLOR
 		"Exit":
-			return EXIT_COLOR
+			return EXIT_LOCKED_COLOR if exit_locked else EXIT_COLOR
 		_:
 			return STAIRS_COLOR
 
@@ -95,23 +103,31 @@ func _draw_gallery_exit(font: Font) -> void:
 	# Brass threshold bar along the east edge.
 	draw_rect(Rect2(mat.end.x - 5.0, mat.position.y + 4.0, 3.0, mat.size.y - 8.0), Color("#B89858"), true)
 
-	# Museum-green exit sign plaque centered on the threshold.
-	var sign_rect := Rect2(-29.0, -16.0, 56.0, 32.0)
+	# Museum-green (or locked burgundy) exit sign plaque centered on the threshold.
+	var sign_rect := Rect2(-31.0, -16.0, 60.0, 32.0)
 	draw_rect(Rect2(sign_rect.position + Vector2(1.5, 2.0), sign_rect.size), Color(0.18, 0.16, 0.13, 0.2), true)
-	draw_rect(sign_rect, Color("#3E6B56"), true)
-	draw_rect(sign_rect.grow(-2.0), Color("#EAE4D6"), false, 1.1)
+	draw_rect(sign_rect, Color("#6E3A44") if exit_locked else Color("#3E6B56"), true)
+	draw_rect(sign_rect.grow(-2.0), Color("#D8B98E") if exit_locked else Color("#EAE4D6"), false, 1.1)
 
-	var text := "EXIT →"
-	var tsize := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+	var text := "LOCKED" if exit_locked else "EXIT →"
+	var font_sz := 9 if exit_locked else 11
+	var tsize := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz)
 	draw_string(
 		font,
-		Vector2(-tsize.x * 0.5 - 1.0, 4.0),
+		Vector2(-tsize.x * 0.5 - 1.0, 3.5 if exit_locked else 4.0),
 		text,
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,
-		11,
-		Color("#F6F2E8")
+		font_sz,
+		Color("#F7EFE2") if exit_locked else Color("#F6F2E8")
 	)
+	if exit_locked:
+		var cap := "SEE ALL ART"
+		var csize := font.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
+		var pill := Rect2(Vector2(-csize.x * 0.5 - 6.0, -72.0), Vector2(csize.x + 12.0, 16.0))
+		draw_rect(pill, Color(0.96, 0.93, 0.89, 0.90), true)
+		draw_rect(pill, Color(0.56, 0.30, 0.35, 0.55), false, 1.0)
+		draw_string(font, pill.position + Vector2(6.0, 11.5), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#6E2D3A"))
 
 func is_stairs_going_up() -> bool:
 	if stair_direction == "Up":

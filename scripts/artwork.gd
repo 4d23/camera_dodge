@@ -27,6 +27,9 @@ var visited := false
 var view_progress := 0.0
 var seconds_remaining := 0.0
 var theme_id := "louvre"
+var _carpet_node: Polygon2D
+var _carpet_local_aabb := Rect2()
+var _carpet_aabb_valid := false
 
 func _ready() -> void:
 	z_as_relative = false
@@ -40,23 +43,54 @@ func _update_static_z_index() -> void:
 	# the player and tourists, whose depth indices follow their world Y position.
 	z_index = ARTWORK_Z_INDEX
 
+func _carpet() -> Polygon2D:
+	if _carpet_node == null or not is_instance_valid(_carpet_node):
+		_carpet_node = get_node_or_null("Carpet") as Polygon2D
+		_carpet_aabb_valid = false
+	return _carpet_node
+
+func _ensure_carpet_bounds(carpet: Polygon2D) -> void:
+	if _carpet_aabb_valid and not Engine.is_editor_hint():
+		return
+	var poly := carpet.polygon
+	if poly.is_empty():
+		_carpet_local_aabb = Rect2()
+		_carpet_aabb_valid = true
+		return
+	var min_pt := poly[0]
+	var max_pt := poly[0]
+	for i in range(1, poly.size()):
+		var p := poly[i]
+		min_pt.x = minf(min_pt.x, p.x)
+		min_pt.y = minf(min_pt.y, p.y)
+		max_pt.x = maxf(max_pt.x, p.x)
+		max_pt.y = maxf(max_pt.y, p.y)
+	_carpet_local_aabb = Rect2(min_pt, max_pt - min_pt).grow(1.0)
+	_carpet_aabb_valid = true
+
 func _hide_legacy_carpet_texture() -> void:
-	var carpet := get_node_or_null("Carpet") as Polygon2D
+	var carpet := _carpet()
 	if carpet != null:
-		# Keep the Polygon2D active for point-in-polygon checks and editor handles,
-		# while _draw() renders the editorial gallery rug over the exact polygon.
 		carpet.self_modulate = Color(1.0, 1.0, 1.0, 0.0)
 
 func set_visited(value: bool) -> void:
+	if visited == value:
+		return
 	visited = value
 	queue_redraw()
 
 func contains_world_point(point: Vector2) -> bool:
-	var carpet := get_node_or_null("Carpet") as Polygon2D
-	return carpet != null and Geometry2D.is_point_in_polygon(carpet.to_local(point), carpet.polygon)
+	var carpet := _carpet()
+	if carpet == null:
+		return false
+	_ensure_carpet_bounds(carpet)
+	var local_pt := carpet.to_local(point)
+	if not _carpet_local_aabb.has_point(local_pt):
+		return false
+	return Geometry2D.is_point_in_polygon(local_pt, carpet.polygon)
 
 func viewing_position() -> Vector2:
-	var carpet := get_node_or_null("Carpet") as Polygon2D
+	var carpet := _carpet()
 	if carpet == null or carpet.polygon.is_empty():
 		return global_position
 	var center := Vector2.ZERO
@@ -65,7 +99,10 @@ func viewing_position() -> Vector2:
 	return carpet.to_global(center / carpet.polygon.size())
 
 func set_view_progress(progress: float, remaining: float) -> void:
-	view_progress = clampf(progress, 0.0, 1.0)
+	var clamped := clampf(progress, 0.0, 1.0)
+	if is_equal_approx(view_progress, clamped) and is_equal_approx(seconds_remaining, remaining):
+		return
+	view_progress = clamped
 	seconds_remaining = remaining
 	queue_redraw()
 

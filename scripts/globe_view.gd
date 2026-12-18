@@ -15,6 +15,9 @@ const CAM_DIST := 3.25
 const CAM_FOV_DEG := 37.5
 const HORIZON_Z := 1.0 / CAM_DIST
 
+const TAN_HALF_FOV := tan(deg_to_rad(CAM_FOV_DEG * 0.5))
+const TAN_ALPHA := 1.0 / sqrt(CAM_DIST * CAM_DIST - 1.0)
+
 # Rotation state (radians): yaw rotates around Earth's polar Y axis,
 # pitch tilts around the horizontal camera X axis.
 var globe_yaw := 0.95
@@ -35,6 +38,10 @@ var landmark_textures: Array[Texture2D] = []
 var pin_hit_rects: Array[Rect2] = []
 var hovered_pin := -1
 var plane_phase := 0.0
+var _stage_unit_points := PackedVector3Array()
+var _rotated_points := PackedVector3Array()
+var _draw_order: Array[int] = []
+var _pill_style := StyleBoxFlat.new()
 
 var viewport_container: SubViewportContainer
 var sub_viewport: SubViewport
@@ -90,6 +97,8 @@ void fragment() {
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_pill_style.set_corner_radius_all(4)
+	_pill_style.set_border_width_all(1)
 	_build_3d_viewport()
 	overlay_canvas = Control.new()
 	overlay_canvas.name = "GlobeOverlay"
@@ -109,9 +118,15 @@ func configure(
 	completed_flags = completed
 	landmark_textures.clear()
 	pin_hit_rects.resize(stages.size())
-	for st in stages:
+	_stage_unit_points.resize(stages.size())
+	_rotated_points.resize(stages.size())
+	_draw_order.resize(stages.size())
+	for idx in stages.size():
+		var st: Dictionary = stages[idx]
 		var lpath := String(st.get("landmark_path", ""))
 		landmark_textures.append(load(lpath) if lpath != "" else null)
+		_stage_unit_points[idx] = lat_lon_to_unit_sphere(float(st.lat), float(st.lon))
+		_draw_order[idx] = idx
 	focus_stage(initial_selected, true)
 
 func focus_stage(index: int, instant := false) -> void:
@@ -237,7 +252,10 @@ func _gui_input(event: InputEvent) -> void:
 			pitch_velocity = clampf(mm.relative.y * 0.16, -2.0, 2.0)
 			_apply_sphere_basis()
 		else:
+			var prev_hover := hovered_pin
 			hovered_pin = _hit_test_pin(mm.position)
+			if hovered_pin != prev_hover and overlay_canvas != null:
+				overlay_canvas.queue_redraw()
 
 func _hit_test_pin(local_pt: Vector2) -> int:
 	# Check frontmost/selected pins; pin_hit_rects stores empty Rect2 when occluded.
@@ -264,17 +282,11 @@ static func lat_lon_to_unit_sphere(lat_deg: float, lon_deg: float) -> Vector3:
 func _project_3d(world_pt: Vector3) -> Vector2:
 	var side := minf(size.x, size.y)
 	var center := size * 0.5
-	var tan_half := tan(deg_to_rad(CAM_FOV_DEG * 0.5))
-	var cam_z := maxf(CAM_DIST - world_pt.z, 0.1)
-	var ndc_x := world_pt.x / (cam_z * tan_half)
-	var ndc_y := world_pt.y / (cam_z * tan_half)
-	return center + Vector2(ndc_x, -ndc_y) * (side * 0.5)
+	var denom := maxf(CAM_DIST - world_pt.z, 0.1) * TAN_HALF_FOV
+	return center + Vector2(world_pt.x / denom, -world_pt.y / denom) * (side * 0.5)
 
 func _sphere_pixel_radius() -> float:
-	var side := minf(size.x, size.y)
-	var tan_half := tan(deg_to_rad(CAM_FOV_DEG * 0.5))
-	var tan_alpha := 1.0 / sqrt(CAM_DIST * CAM_DIST - 1.0)
-	return (side * 0.5) * (tan_alpha / tan_half)
+	return (minf(size.x, size.y) * 0.5) * (TAN_ALPHA / TAN_HALF_FOV)
 
 func _draw_overlay() -> void:
 	var c := overlay_canvas
@@ -292,26 +304,20 @@ func _draw_overlay() -> void:
 
 	var basis := _globe_basis()
 
-	# Draw dotted great-circle travel arcs (Stage I -> Stage II -> Stage III).
-	for seg in range(stages.size() - 1):
-		var st_a: Dictionary = stages[seg]
-		var st_b: Dictionary = stages[seg + 1]
-		var ua := lat_lon_to_unit_sphere(float(st_a.lat), float(st_a.lon))
-		var ub := lat_lon_to_unit_sphere(float(st_b.lat), float(st_b.lon))
-		_draw_great_circle_arc(c, basis, ua, ub, seg == selected_stage_index - 1 or (selected_stage_index == 0 and seg == 0))
+	# Draw dotted great-circle travel arcs (Stage I -> Stage II -> Stage III -> Stage IV).
+	for seg in range(_stage_unit_points.size() - 1):
+		var has_plane := seg == selected_stage_index - 1 or (selected_stage_index == 0 and seg == 0)
+		_draw_great_circle_arc(c, basis, _stage_unit_points[seg], _stage_unit_points[seg + 1], has_plane)
 
-	# Depth-sort city pins from back to front so closer pins overlap cleanly.
-	var items: Array[Dictionary] = []
-	for i in stages.size():
+	# Depth-sort city pins from back to front without per-frame Dictionary allocations.
+	for i in _stage_unit_points.size():
 		pin_hit_rects[i] = Rect2()
-		var st: Dictionary = stages[i]
-		var unit_p := lat_lon_to_unit_sphere(float(st.lat), float(st.lon))
-		var rot_p := basis * unit_p
-		items.append({"index": i, "rot_p": rot_p})
-	items.sort_custom(func(a, b): return a.rot_p.z < b.rot_p.z)
+		_rotated_points[i] = basis * _stage_unit_points[i]
+		_draw_order[i] = i
+	_draw_order.sort_custom(func(a: int, b: int): return _rotated_points[a].z < _rotated_points[b].z)
 
-	for item in items:
-		_draw_city_landmark_and_pin(c, int(item.index), item.rot_p)
+	for idx in _draw_order:
+		_draw_city_landmark_and_pin(c, idx, _rotated_points[idx])
 
 func _draw_great_circle_arc(c: Control, basis: Basis, ua: Vector3, ub: Vector3, has_plane: bool) -> void:
 	var omega := acos(clampf(ua.dot(ub), -1.0, 1.0))
@@ -407,21 +413,16 @@ func _draw_city_landmark_and_pin(c: Control, idx: int, rot_p: Vector3) -> void:
 		pill_offset = Vector2(14.0, -8.0)
 	var pill_rect := Rect2(surf_2d + pill_offset, pill_size)
 
-	var pill_style := StyleBoxFlat.new()
-	pill_style.set_corner_radius_all(4)
 	if selected:
-		pill_style.bg_color = Color(0.49, 0.16, 0.23, 0.96 * alpha)
-		pill_style.border_color = Color(0.96, 0.92, 0.85, 0.9 * alpha)
-		pill_style.set_border_width_all(1)
+		_pill_style.bg_color = Color(0.49, 0.16, 0.23, 0.96 * alpha)
+		_pill_style.border_color = Color(0.96, 0.92, 0.85, 0.9 * alpha)
 	elif completed:
-		pill_style.bg_color = Color(0.85, 0.90, 0.86, 0.95 * alpha)
-		pill_style.border_color = Color(0.32, 0.49, 0.40, 0.7 * alpha)
-		pill_style.set_border_width_all(1)
+		_pill_style.bg_color = Color(0.85, 0.90, 0.86, 0.95 * alpha)
+		_pill_style.border_color = Color(0.32, 0.49, 0.40, 0.7 * alpha)
 	else:
-		pill_style.bg_color = Color(0.98, 0.965, 0.935, 0.94 * alpha)
-		pill_style.border_color = Color(0.75, 0.70, 0.61, 0.85 * alpha)
-		pill_style.set_border_width_all(1)
-	c.draw_style_box(pill_style, pill_rect)
+		_pill_style.bg_color = Color(0.98, 0.965, 0.935, 0.94 * alpha)
+		_pill_style.border_color = Color(0.75, 0.70, 0.61, 0.85 * alpha)
+	c.draw_style_box(_pill_style, pill_rect)
 
 	var text_col := Color(0.98, 0.96, 0.92, alpha) if selected else (Color(0.18, 0.32, 0.25, alpha) if completed else Color(0.20, 0.22, 0.26, alpha))
 	c.draw_string(

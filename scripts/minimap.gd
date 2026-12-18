@@ -8,12 +8,19 @@ const CARD_BORDER := Color("#BEB5A5")
 const PLAN_BG := Color(0.945, 0.925, 0.882, 0.96)
 const WALL_INK := Color("#333840")
 const REGISTRATION_COLOR := Color("#8E6842")
+const KIOSK_COLOR := Color("#5B6770")
 const SHOP_WATER_COLOR := Color("#5B8089")
 const SHOP_CREAM_COLOR := Color("#C97C84")
 
 var player: CharacterBody2D
 var level: MuseumLevel
 var floor_number := 0
+
+var _cached_walls: Array[Dictionary] = []
+var _cached_artworks: Array[MuseumArtwork] = []
+var _cached_markers: Array[MuseumLocationMarker] = []
+var _last_player_pos := Vector2.INF
+var _last_visited_mask := -1
 
 func configure(player_node: CharacterBody2D, level_node: MuseumLevel, floor: int) -> void:
 	player = player_node
@@ -22,16 +29,52 @@ func configure(player_node: CharacterBody2D, level_node: MuseumLevel, floor: int
 func set_level(level_node: MuseumLevel, floor: int) -> void:
 	level = level_node
 	floor_number = floor
+	_rebuild_level_cache()
+	_last_player_pos = Vector2.INF
+	_last_visited_mask = -1
 	queue_redraw()
 
+func _rebuild_level_cache() -> void:
+	_cached_walls.clear()
+	_cached_artworks.clear()
+	_cached_markers.clear()
+	if level == null:
+		return
+	var walls_root := level.get_node_or_null("Walls")
+	if walls_root != null:
+		for wall in walls_root.get_children():
+			var raw_stype: Variant = wall.get("structure_type")
+			_cached_walls.append({
+				"rect": wall.world_rect(),
+				"type": String(raw_stype) if raw_stype != null else "",
+			})
+	_cached_artworks = level.artwork_nodes()
+	for marker_path in ["Markers/Stairs", "Markers/Entrance", "Markers/Exit"]:
+		var marker := level.get_node_or_null(marker_path) as MuseumLocationMarker
+		if marker != null:
+			_cached_markers.append(marker)
+
+func _visited_bitmask() -> int:
+	var mask := 0
+	for i in _cached_artworks.size():
+		var art := _cached_artworks[i]
+		if is_instance_valid(art) and art.visited:
+			mask |= (1 << i)
+	return mask
+
 func _process(_delta: float) -> void:
-	queue_redraw()
+	if not is_visible_in_tree() or player == null or level == null:
+		return
+	var mask := _visited_bitmask()
+	if player.global_position.distance_squared_to(_last_player_pos) > 0.25 or mask != _last_visited_mask:
+		queue_redraw()
 
 func _draw() -> void:
 	if player == null or level == null:
 		return
+	_last_player_pos = player.global_position
+	_last_visited_mask = _visited_bitmask()
 
-	# Archival ivory card backdrop with subtle drop shadow.
 	var card_rect := Rect2(Vector2.ZERO, size)
 	draw_rect(Rect2(card_rect.position + Vector2(2, 3), card_rect.size), Color(0.18, 0.16, 0.13, 0.10), true)
 	draw_rect(card_rect, CARD_BG, true)
@@ -57,7 +100,6 @@ func _draw() -> void:
 	var map_rect := Rect2(available_rect.position + (available_rect.size - map_size) * 0.5, map_size)
 	draw_rect(map_rect, PLAN_BG, true)
 
-	# Current camera viewport indicator in muted slate hairline.
 	var viewport_size := get_viewport_rect().size
 	var half_view := viewport_size * 0.5
 	var camera_center := Vector2(
@@ -72,18 +114,16 @@ func _draw() -> void:
 	draw_rect(visible_map_rect, Color(0.36, 0.49, 0.57, 0.10), true)
 	draw_rect(visible_map_rect, Color(0.36, 0.49, 0.57, 0.55), false, 1.1)
 
-	# Architectural hairline walls, columns, desks, and refreshment carts.
-	for wall in level.get_node("Walls").get_children():
-		var wrect: Rect2 = wall.world_rect()
+	for item in _cached_walls:
+		var wrect: Rect2 = item.rect
 		var map_wall := Rect2(map_rect.position + wrect.position * scale_factor, wrect.size * scale_factor)
-		var stype := String(wall.get("structure_type"))
-		match stype:
+		match String(item.type):
 			"column":
 				draw_circle(map_wall.get_center(), maxf(map_wall.size.x * 0.48, 2.2), WALL_INK)
 			"registration_desk":
 				draw_rect(map_wall, REGISTRATION_COLOR, true)
 			"information_kiosk":
-				draw_rect(map_wall, Color("#5B6770"), true)
+				draw_rect(map_wall, KIOSK_COLOR, true)
 			"water_shop":
 				draw_circle(map_wall.get_center(), 3.0, SHOP_WATER_COLOR)
 			"ice_cream_shop":
@@ -95,30 +135,22 @@ func _draw() -> void:
 				)
 				draw_rect(slim, WALL_INK, true)
 
-	for artwork in level.artwork_nodes():
-		var point := _map_point(artwork.global_position, map_rect, scale_factor)
+	for artwork in _cached_artworks:
+		if not is_instance_valid(artwork):
+			continue
+		var point := map_rect.position + artwork.global_position * scale_factor
 		var outer := Color("#3E6B56") if artwork.visited else Color("#7A3F4B")
 		var inner := Color("#E8DFC8") if artwork.visited else Color("#D6B56F")
 		draw_rect(Rect2(point - Vector2(3.2, 4.0), Vector2(6.4, 8.0)), outer, true)
 		draw_rect(Rect2(point - Vector2(1.8, 2.6), Vector2(3.6, 5.2)), inner, true)
 
-	_draw_location_marker("Markers/Stairs", map_rect, scale_factor)
-	_draw_location_marker("Markers/Entrance", map_rect, scale_factor)
-	_draw_location_marker("Markers/Exit", map_rect, scale_factor)
+	for marker in _cached_markers:
+		if is_instance_valid(marker) and marker.visible:
+			var point := map_rect.position + marker.global_position * scale_factor
+			draw_circle(point, 3.6, Color("#F6F2E9"))
+			draw_circle(point, 2.6, marker.marker_color())
 
-	# Player position dot (deep burgundy ring + warm mustard center).
 	var player_point := map_rect.position + player.global_position * scale_factor
 	draw_circle(player_point, 4.0, Color("#7D2438"))
 	draw_circle(player_point, 2.4, Color("#DFAF49"))
 	draw_rect(map_rect, Color(0.55, 0.50, 0.43, 0.38), false, 1.0)
-
-func _map_point(world_point: Vector2, map_rect: Rect2, scale_factor: float) -> Vector2:
-	return map_rect.position + world_point * scale_factor
-
-func _draw_location_marker(path: String, map_rect: Rect2, scale_factor: float) -> void:
-	var marker := level.get_node_or_null(path) as MuseumLocationMarker
-	if marker == null:
-		return
-	var point := _map_point(marker.global_position, map_rect, scale_factor)
-	draw_circle(point, 3.6, Color("#F6F2E9"))
-	draw_circle(point, 2.6, marker.marker_color())

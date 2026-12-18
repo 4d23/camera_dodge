@@ -563,6 +563,20 @@ const GALLERY_ENTRIES := [
 	},
 ]
 
+static var _stage_by_id: Dictionary = {}
+static var _entry_by_id: Dictionary = {}
+static var _entries_by_filter: Dictionary = {}
+static var _cached_progress: Dictionary = {}
+static var _cached_progress_path := ""
+
+static func _ensure_indexes() -> void:
+	if not _stage_by_id.is_empty():
+		return
+	for stage in STAGES:
+		_stage_by_id[stage.id] = stage
+	for entry in GALLERY_ENTRIES:
+		_entry_by_id[entry.id] = entry
+
 static func _active_save_path() -> String:
 	return save_path_override if save_path_override != "" else DEFAULT_SAVE_PATH
 
@@ -570,10 +584,8 @@ static func stage_count() -> int:
 	return STAGES.size()
 
 static func get_stage(stage_id: String) -> Dictionary:
-	for stage in STAGES:
-		if stage.id == stage_id:
-			return stage
-	return {}
+	_ensure_indexes()
+	return _stage_by_id.get(stage_id, {})
 
 static func get_stage_by_index(index: int) -> Dictionary:
 	if index < 0 or index >= STAGES.size():
@@ -596,28 +608,44 @@ static func default_progress() -> Dictionary:
 		"discovered": {},
 	}
 
-static func load_progress() -> Dictionary:
+static func _load_progress_cached() -> Dictionary:
 	var path := _active_save_path()
 	if not FileAccess.file_exists(path):
-		return default_progress()
+		_cached_progress_path = path
+		_cached_progress = default_progress()
+		return _cached_progress
+	if _cached_progress_path == path and not _cached_progress.is_empty():
+		return _cached_progress
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
+		_cached_progress_path = ""
+		_cached_progress = {}
 		return default_progress()
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	if not parsed is Dictionary:
+		_cached_progress_path = ""
+		_cached_progress = {}
 		return default_progress()
 	var data: Dictionary = parsed
-	return {
+	_cached_progress_path = path
+	_cached_progress = {
 		"unlocked_index": STAGES.size() - 1,
-		"records": data.get("records", {}) if data.get("records") is Dictionary else {},
-		"discovered": data.get("discovered", {}) if data.get("discovered") is Dictionary else {},
+		"records": (data.get("records", {}) as Dictionary).duplicate(true) if data.get("records") is Dictionary else {},
+		"discovered": (data.get("discovered", {}) as Dictionary).duplicate(true) if data.get("discovered") is Dictionary else {},
 	}
+	return _cached_progress
+
+static func load_progress() -> Dictionary:
+	return _load_progress_cached().duplicate(true)
 
 static func save_progress(progress: Dictionary) -> void:
-	var file := FileAccess.open(_active_save_path(), FileAccess.WRITE)
+	var path := _active_save_path()
+	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return
 	file.store_string(JSON.stringify(progress, "\t"))
+	_cached_progress_path = path
+	_cached_progress = progress.duplicate(true)
 
 static func reset_progress() -> void:
 	save_progress(default_progress())
@@ -658,39 +686,43 @@ static func _matches_filter(entry: Dictionary, filter_key: String) -> bool:
 	return entry.get("museum", "") == filter_key
 
 static func gallery_entries(filter_key := "all") -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for entry in GALLERY_ENTRIES:
-		if _matches_filter(entry, filter_key):
-			result.append(entry)
-	return result
+	if not _entries_by_filter.has(filter_key):
+		var filtered: Array[Dictionary] = []
+		for entry in GALLERY_ENTRIES:
+			if _matches_filter(entry, filter_key):
+				filtered.append(entry)
+		_entries_by_filter[filter_key] = filtered
+	var cached: Array[Dictionary] = _entries_by_filter[filter_key]
+	return cached
 
 static func get_gallery_entry(entry_id: String) -> Dictionary:
-	for entry in GALLERY_ENTRIES:
-		if entry.id == entry_id:
-			return entry
-	return {}
+	_ensure_indexes()
+	return _entry_by_id.get(entry_id, {})
 
 static func record_discovery(entry_id: String) -> bool:
 	if get_gallery_entry(entry_id).is_empty():
 		return false
-	var progress := load_progress()
-	var discovered: Dictionary = progress.get("discovered", {})
-	if bool(discovered.get(entry_id, false)):
+	var cached := _load_progress_cached()
+	var cached_discovered: Dictionary = cached.get("discovered", {})
+	if bool(cached_discovered.get(entry_id, false)):
 		return false
+	var progress := cached.duplicate(true)
+	var discovered: Dictionary = progress.get("discovered", {})
 	discovered[entry_id] = true
 	progress["discovered"] = discovered
 	save_progress(progress)
 	return true
 
 static func is_discovered(entry_id: String, progress: Dictionary = {}) -> bool:
-	var data := load_progress() if progress.is_empty() else progress
+	var data := _load_progress_cached() if progress.is_empty() else progress
 	var discovered: Dictionary = data.get("discovered", {})
 	return bool(discovered.get(entry_id, false))
 
 static func discovered_count(filter_key := "all", progress: Dictionary = {}) -> int:
-	var data := load_progress() if progress.is_empty() else progress
+	var data := _load_progress_cached() if progress.is_empty() else progress
+	var discovered: Dictionary = data.get("discovered", {})
 	var count := 0
-	for entry in GALLERY_ENTRIES:
-		if _matches_filter(entry, filter_key) and is_discovered(String(entry.id), data):
+	for entry in gallery_entries(filter_key):
+		if bool(discovered.get(String(entry.id), false)):
 			count += 1
 	return count

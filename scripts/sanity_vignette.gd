@@ -9,6 +9,7 @@ var target_intensity := 0.0
 var displayed_intensity := 0.0
 var damage_pulse := 0.0
 var pulse_phase := 0.0
+var _last_drawn_intensity := 0.0
 
 func configure(view_size: Vector2) -> void:
 	size = view_size
@@ -22,18 +23,29 @@ func set_sanity(current: float, maximum: float, impaired_threshold: float) -> vo
 
 func pulse_damage() -> void:
 	damage_pulse = 0.48
-
-func _process(delta: float) -> void:
-	displayed_intensity = move_toward(displayed_intensity, target_intensity, delta * 0.6)
-	damage_pulse = move_toward(damage_pulse, 0.0, delta * 0.95)
-	pulse_phase += delta * 3.5
 	queue_redraw()
 
-func _draw() -> void:
-	var low_sanity_pulse := 0.0
+func _current_intensity() -> float:
+	var low_sanity_pulse := (sin(pulse_phase) * 0.5 + 0.5) * 0.045 if target_intensity >= 0.2 else 0.0
+	return clampf(displayed_intensity + damage_pulse + low_sanity_pulse, 0.0, 0.65)
+
+func _process(delta: float) -> void:
+	if displayed_intensity <= 0.0001 and target_intensity <= 0.0001 and damage_pulse <= 0.0001:
+		if _last_drawn_intensity > 0.0:
+			_last_drawn_intensity = 0.0
+			queue_redraw()
+		return
+	displayed_intensity = move_toward(displayed_intensity, target_intensity, delta * 0.6)
+	damage_pulse = move_toward(damage_pulse, 0.0, delta * 0.95)
 	if target_intensity >= 0.2:
-		low_sanity_pulse = (sin(pulse_phase) * 0.5 + 0.5) * 0.045
-	var intensity := clampf(displayed_intensity + damage_pulse + low_sanity_pulse, 0.0, 0.65)
+		pulse_phase = fmod(pulse_phase + delta * 3.5, TAU)
+	var next_intensity := _current_intensity()
+	if absf(next_intensity - _last_drawn_intensity) > 0.002 or (next_intensity <= 0.001 and _last_drawn_intensity > 0.0):
+		queue_redraw()
+
+func _draw() -> void:
+	var intensity := _current_intensity()
+	_last_drawn_intensity = intensity
 	if intensity <= 0.001:
 		return
 	var viewport_rect := Rect2(Vector2.ZERO, size)

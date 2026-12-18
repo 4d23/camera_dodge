@@ -42,6 +42,8 @@ func _run() -> void:
 	await _test_collection_gallery()
 	await _test_ending_photo_scrapbook()
 	await _test_north_pole_stage_and_ice_physics()
+	await _test_smart_camera_framing_and_itineraries()
+	await _test_difficulty_quota_fail_and_paparazzi()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(suite_temp_save))
 	STAGE_CATALOG.save_path_override = ""
 	if failures == 0:
@@ -601,7 +603,11 @@ func _test_artwork_and_entry_exit() -> void:
 		_expect(artwork.visited, "visited artwork updates its visual state")
 	game.player.position = game.exit_position
 	game._process(0.016)
-	_expect(game.game_over, "reaching the exit completes the visit")
+	_expect(not game.game_over, "exit stays locked until every exhibit is photographed")
+	game.visited_attractions.fill(true)
+	game._sync_exit_marker()
+	game._process(0.016)
+	_expect(game.game_over and not game.stage_failed, "reaching the exit after photographing all exhibits completes the visit")
 	_expect(not game.player.is_physics_processing(), "controls stop after exiting")
 	game.queue_free()
 	await process_frame
@@ -614,7 +620,7 @@ func _test_sanity_system() -> void:
 	for tourist in game.crowd_nodes:
 		tourist.set_physics_process(false)
 	var initial_sanity: float = game.sanity
-	for exposure in 3:
+	for exposure in 2:
 		game.player.invulnerable = false
 		game._on_photographed()
 	_expect(game.sanity < initial_sanity, "photos reduce sanity")
@@ -623,13 +629,16 @@ func _test_sanity_system() -> void:
 	_expect(game.damage_tint_overlay.color.a > 0.0, "a photo adds a lingering damage tint")
 	_expect(game.sanity_vignette.damage_pulse > 0.0, "sanity damage pulses the screen edges")
 	_expect(not get_nodes_in_group("impact_effects").is_empty(), "a photo creates impact particles")
-	_expect(game.sanity < game.sanity_impaired_threshold, "repeated photos can push sanity below the impairment threshold")
+	_expect(game.sanity < game.sanity_impaired_threshold, "repeated photos push sanity below the critical impairment threshold")
 	game._update_sanity_ui()
-	_expect(game.player.sanity_impaired, "negative sanity impairs the player")
+	_expect(game.player.sanity_impaired, "critical sanity impairs the player")
 	_expect(game.player.sanity_reverse_controls, "impaired controls are reversed")
 	var damaged_sanity: float = game.sanity
 	game._process(1.0)
 	_expect(game.sanity > damaged_sanity, "sanity recovers over time")
+	game.player.invulnerable = false
+	game._on_photographed()
+	_expect(is_zero_approx(game.sanity) and game.game_over and game.stage_failed, "hitting 0 sanity triggers Sanity Collapse game over")
 	game.queue_free()
 	await process_frame
 
@@ -889,6 +898,10 @@ func _test_stage_menu_and_progression() -> void:
 	_expect(STAGE_CATALOG.is_discovered("SUNSET COLOR FIELD"), "visiting an LA installation records it in the world archive")
 	stage2.player.position = stage2.exit_position
 	stage2._check_level_transitions()
+	_expect(not stage2.game_over, "Los Angeles exit remains locked with only 1 of 6 installations photographed")
+	stage2.visited_attractions.fill(true)
+	stage2._sync_exit_marker()
+	stage2._check_level_transitions()
 	_expect(stage2.game_over and bool(STAGE_CATALOG.load_progress().records.get("stage_2", {}).get("completed", false)), "completing Los Angeles records Stage II visit stats")
 	stage2.queue_free()
 	await process_frame
@@ -1072,11 +1085,11 @@ func _test_ending_photo_scrapbook() -> void:
 		elif t.tourist_type == "regular" and sample_regular == null:
 			sample_regular = t
 
-	# Photograph 4 installations as the player.
-	for art_idx in 4:
+	# Photograph all 6 installations as the player to unlock the exit.
+	for art_idx in game.attractions.size():
 		var art_node: MuseumArtwork = game.attractions[art_idx].node
 		game._complete_artwork_visit(art_idx, art_node)
-	_expect(game.art_snapshots.size() == 4, "visiting artworks records 4 player exhibition photos")
+	_expect(game.art_snapshots.size() == 6, "visiting all artworks records 6 player exhibition photos")
 
 	# Simulate bumping into an influencer's livestream inside the Infinity Mirror Room,
 	# then getting caught by a regular DSLR tourist near Balloon Hound!
@@ -1106,9 +1119,9 @@ func _test_ending_photo_scrapbook() -> void:
 	await process_frame
 	_expect(
 		game.celebration_page_root != null
-		and game.art_photo_cards.size() == 4
+		and game.art_photo_cards.size() == 6
 		and game.photobomb_photo_cards.size() == 2,
-		"ending scrapbook page renders 4 art photo prints on the left and 2 funny photobomb Polaroids on the right"
+		"ending scrapbook page renders 6 art photo prints on the left and 2 funny photobomb Polaroids on the right"
 	)
 
 	# Clicking a Polaroid opens the enlarged PhotoLightbox inspection modal.
@@ -1239,6 +1252,238 @@ func _test_north_pole_stage_and_ice_physics() -> void:
 	stage4.queue_free()
 	await process_frame
 	STAGE_CATALOG.selected_stage_id = ""
+
+func _test_smart_camera_framing_and_itineraries() -> void:
+	print("Smart NPC AI: unobstructed camera framing, vantage distance, personal itineraries & crowd balancing")
+	var player := _make_player()
+	player.global_position = Vector2(2000, 2000)
+
+	# 1. Boxed-in blank-wall suppression: tourist enclosed by close walls (<80px) with no visible exhibit defers route photos!
+	var boxed_agents: Array = []
+	var boxed_cfg := _spawn_config(player, "regular", game_params.tourist_types.regular, boxed_agents, 101)
+	boxed_cfg["attractions"] = PackedVector2Array([Vector2(700, 700)])
+	boxed_cfg["walls"] = [
+		Rect2(140, 140, 120, 20), # North wall 40px away
+		Rect2(140, 240, 120, 20), # South wall 40px away
+		Rect2(140, 140, 20, 120), # West wall 40px away
+		Rect2(240, 140, 20, 120), # East wall 40px away
+	]
+	var boxed := _add_tourist(boxed_cfg, Vector2(200, 200))
+	boxed.travel_photo_timer = 0.0
+	boxed._physics_process(0.016)
+	_expect(
+		boxed.state == CameraTourist.CameraState.TRAVEL and boxed.travel_photo_timer > 0.0,
+		"photographer boxed in by close blank walls defers route photo instead of shooting plaster"
+	)
+	boxed.queue_free()
+
+	# 2. Sightline-aware aiming: wall right in front of east side (x=235), open gallery vista & exhibit to the west!
+	var aim_agents: Array = []
+	var aim_cfg := _spawn_config(player, "regular", game_params.tourist_types.regular, aim_agents, 102)
+	aim_cfg["attractions"] = PackedVector2Array([Vector2(340, 200), Vector2(60, 200)])
+	aim_cfg["walls"] = [Rect2(232, 120, 28, 160)] # Blocks east exhibit (340, 200) at 32px distance!
+	var smart_shooter := _add_tourist(aim_cfg, Vector2(200, 200))
+	smart_shooter.destination_index = 0
+	smart_shooter.destination = Vector2(340, 200)
+	var never_aimed_into_wall := true
+	for _trial in 12:
+		smart_shooter._pick_camera_direction()
+		if smart_shooter._sightline_distance(smart_shooter.aim_target_angle) < 90.0:
+			never_aimed_into_wall = false
+	_expect(
+		never_aimed_into_wall,
+		"camera framing steers away from a 32px blocking wall toward an unobstructed exhibit/vista"
+	)
+
+	# 3. Influencer gimbal auto-retargets immediately when facing a nearby blank wall.
+	var vlogger_cfg := _spawn_config(player, "influencer", game_params.tourist_types.influencer, aim_agents, 103)
+	vlogger_cfg["attractions"] = PackedVector2Array([Vector2(60, 200)])
+	vlogger_cfg["walls"] = [Rect2(232, 120, 28, 160)]
+	var vlogger := _add_tourist(vlogger_cfg, Vector2(200, 200))
+	vlogger.aim_angle = 0.0 # Pointing straight into the east wall 32px away!
+	vlogger.aim_target_angle = 0.0
+	vlogger.aim_retarget_timer = 2.5
+	vlogger._update_video(0.016)
+	_expect(
+		vlogger._sightline_distance(vlogger.aim_target_angle) >= 120.0,
+		"influencer livestream immediately pans away when facing a close wall"
+	)
+	smart_shooter.queue_free()
+	vlogger.queue_free()
+
+	# 4. Photographer vantage distance: stops ~115-132px back once exhibit sightline is clear.
+	var van_agents: Array = []
+	var van_cfg := _spawn_config(player, "regular", game_params.tourist_types.regular, van_agents, 104)
+	van_cfg["attractions"] = PackedVector2Array([Vector2(500, 300)])
+	van_cfg["walls"] = [Rect2(0, 0, 900, 20)] # Non-empty level walls enable vantage framing
+	var van_tourist := _add_tourist(van_cfg, Vector2(376, 300)) # 124px away with clear line of sight
+	van_tourist.destination_index = 0
+	van_tourist.destination = Vector2(500, 300)
+	van_tourist._physics_process(0.016)
+	_expect(
+		van_tourist.state == CameraTourist.CameraState.AIM and van_tourist.photo_at_destination,
+		"photographer stops ~124px back at a realistic vantage point instead of walking onto the frame"
+	)
+	van_tourist.queue_free()
+
+	# 5. Personal Exhibit Itinerary: across 4 consecutive stops, tourist visits all 4 distinct exhibits with zero repeats!
+	var tour_agents: Array = []
+	var tour_cfg := _spawn_config(player, "regular", game_params.tourist_types.regular, tour_agents, 105)
+	tour_cfg["attractions"] = PackedVector2Array([
+		Vector2(180, 180),
+		Vector2(420, 180),
+		Vector2(420, 420),
+		Vector2(180, 420),
+	])
+	var tour_visitor := _add_tourist(tour_cfg, Vector2(150, 180))
+	var seen_order: Array[int] = [tour_visitor.destination_index]
+	for _stop in 3:
+		tour_visitor._mark_current_exhibit_visited()
+		tour_visitor.global_position = tour_visitor.destination
+		tour_visitor._choose_destination()
+		if not seen_order.has(tour_visitor.destination_index):
+			seen_order.append(tour_visitor.destination_index)
+	_expect(
+		seen_order.size() == 4,
+		"personal itinerary visits all 4 exhibits in a full circuit before repeating any (%s)" % str(seen_order)
+	)
+	tour_visitor.queue_free()
+
+	# 6. Crowd Load-Balancing: equidistant Exhibit 0 (crowded by 6 tourists) vs Exhibit 1 (empty).
+	var crowd_pool: Array = []
+	var two_exhibits := PackedVector2Array([Vector2(250, 200), Vector2(650, 200)])
+	for c_i in 6:
+		var blocker_cfg := _spawn_config(player, "regular", game_params.tourist_types.regular, crowd_pool, 200 + c_i)
+		blocker_cfg["attractions"] = two_exhibits
+		var blocker := _add_tourist(blocker_cfg, Vector2(250 + c_i * 5, 220))
+		blocker.destination_index = 0
+		blocker.destination = two_exhibits[0]
+		crowd_pool.append(blocker)
+
+	var quiet_picks := 0
+	for trial in 20:
+		var chooser_cfg := _spawn_config(player, "regular", game_params.tourist_types.regular, crowd_pool, 300 + trial)
+		chooser_cfg["attractions"] = two_exhibits
+		var chooser := _add_tourist(chooser_cfg, Vector2(450, 450)) # Equidistant to (250,200) and (650,200)
+		if chooser.destination_index == 1:
+			quiet_picks += 1
+		chooser.queue_free()
+	_expect(
+		quiet_picks >= 16,
+		"crowd load-balancing steers %d / 20 tourists toward the uncrowded exhibit" % quiet_picks
+	)
+	for b in crowd_pool:
+		b.queue_free()
+	player.queue_free()
+	await process_frame
+
+func _test_difficulty_quota_fail_and_paparazzi() -> void:
+	print("Difficulty upgrades: locked exit quota, 0-sanity collapse, gimbal dash tracking & paparazzi chain alert")
+	STAGE_CATALOG.reset_progress()
+	STAGE_CATALOG.selected_stage_id = "stage_2"
+	var game := MAIN_SCENE.instantiate()
+	get_root().add_child(game)
+	await process_frame
+	game.set_process(false)
+	game.player.set_physics_process(false)
+	for member in game.crowd_nodes:
+		member.set_physics_process(false)
+
+	# 1. Exit marker starts locked and unlocks only when the final exhibit is photographed.
+	_expect(
+		game.exit_marker_node != null and game.exit_marker_node.exit_locked,
+		"exit marker starts locked before exhibits are photographed"
+	)
+	for i in range(game.attractions.size() - 1):
+		var art_n: MuseumArtwork = game.attractions[i].node
+		game._complete_artwork_visit(i, art_n)
+	_expect(game.exit_marker_node.exit_locked, "exit marker stays locked at N-1 exhibits")
+	var final_art: MuseumArtwork = game.attractions[game.attractions.size() - 1].node
+	game._complete_artwork_visit(game.attractions.size() - 1, final_art)
+	_expect(not game.exit_marker_node.exit_locked, "photographing the final exhibit unlocks the exit marker")
+	game.queue_free()
+	await process_frame
+
+	# 2. Hitting 0 Sanity triggers Sanity Collapse fail screen without recording stage completion.
+	STAGE_CATALOG.reset_progress()
+	STAGE_CATALOG.selected_stage_id = "stage_2"
+	var fail_game := MAIN_SCENE.instantiate()
+	get_root().add_child(fail_game)
+	await process_frame
+	fail_game.set_process(false)
+	fail_game.player.set_physics_process(false)
+	for member in fail_game.crowd_nodes:
+		member.set_physics_process(false)
+	for _hit in 3:
+		fail_game.player.invulnerable = false
+		fail_game._on_photographed()
+	await process_frame
+	_expect(
+		fail_game.game_over
+		and fail_game.stage_failed
+		and fail_game.celebration_page_root != null
+		and not bool(STAGE_CATALOG.load_progress().records.get("stage_2", {}).get("completed", false)),
+		"Sanity Collapse aborts the visit without recording stage completion"
+	)
+	fail_game.queue_free()
+	await process_frame
+	STAGE_CATALOG.selected_stage_id = ""
+
+	# 3. Influencer Gimbal Tracking: dashing near an influencer pulls their gimbal onto the player (unless behind cover).
+	var track_player := _make_player()
+	var track_agents: Array = []
+	var inf_cfg := _spawn_config(track_player, "influencer", game_params.tourist_types.influencer, track_agents, 401)
+	inf_cfg["attractions"] = PackedVector2Array([Vector2(100, 300)])
+	var tracker := _add_tourist(inf_cfg, Vector2(400, 300))
+	tracker.aim_angle = PI # Aiming left (-X)
+	tracker.aim_target_angle = PI
+	tracker.aim_retarget_timer = 3.0
+	# Player dashes above-right (+90 deg off left aim, well within 145-deg dash awareness, 260px away):
+	track_player.global_position = Vector2(400, 60)
+	track_player.dash_timer = 0.15
+	track_player.velocity = Vector2(560.0, 0.0)
+	tracker._update_video(0.05)
+	var desired_to_player := tracker.global_position.angle_to_point(track_player.global_position)
+	_expect(
+		tracker.alert_timer > 1.0 and absf(angle_difference(tracker.aim_target_angle, desired_to_player)) < 0.05,
+		"dashing near an influencer alerts their gimbal toward the player"
+	)
+	# Behind a solid wall, dash does NOT alert an influencer:
+	var walled_cfg := _spawn_config(track_player, "influencer", game_params.tourist_types.influencer, track_agents, 402)
+	walled_cfg["walls"] = [Rect2(300, 170, 200, 30)]
+	var walled_tracker := _add_tourist(walled_cfg, Vector2(400, 300))
+	walled_tracker.aim_angle = -PI * 0.5
+	walled_tracker.aim_target_angle = -PI * 0.5
+	walled_tracker._update_video(0.05)
+	_expect(
+		is_zero_approx(walled_tracker.alert_timer),
+		"wall cover blocks influencer dash tracking"
+	)
+	tracker.queue_free()
+	walled_tracker.queue_free()
+
+	# 4. Paparazzi Flash Chain Reaction: getting flashed alerts nearby unobstructed cameras, but not walled-off ones!
+	var flash_pos := Vector2(450, 450)
+	var pap_agents: Array = []
+	var near_reg_cfg := _spawn_config(track_player, "regular", game_params.tourist_types.regular, pap_agents, 403)
+	near_reg_cfg["walls"] = [Rect2(620, 340, 30, 220)] # Wall between x=620..650
+	var near_reg := _add_tourist(near_reg_cfg, Vector2(260, 450)) # Unobstructed, 190px west of flash
+	var blocked_reg := _add_tourist(near_reg_cfg, Vector2(730, 450)) # 280px east, blocked by wall at x=620!
+	var did_alert_open := near_reg.notify_paparazzi_flash(flash_pos)
+	var did_alert_walled := blocked_reg.notify_paparazzi_flash(flash_pos)
+	_expect(
+		did_alert_open
+		and near_reg.state == CameraTourist.CameraState.AIM
+		and near_reg.alert_timer > 1.5
+		and absf(angle_difference(near_reg.aim_target_angle, 0.0)) < 0.05
+		and not did_alert_walled
+		and blocked_reg.state == CameraTourist.CameraState.TRAVEL,
+		"paparazzi flash turns unobstructed nearby photographers toward the flash while walls block the alert"
+	)
+	near_reg.queue_free()
+	blocked_reg.queue_free()
+	track_player.queue_free()
+	await process_frame
 
 func _validate_stage_floor_geometry(game: Node2D, stage_label: String) -> void:
 	var all_clean := true

@@ -17,10 +17,10 @@
   },
   "sanity": {
 	"maximum": 100.0,
-	"minimum": -10.0,
+	"minimum": 0.0,
 	"photo_loss": 40.0,
 	"recovery_per_second": 1.0,
-	"impaired_threshold": 0.0,
+	"impaired_threshold": 25.0,
 	"impaired_speed_multiplier": 0.45,
 	"reverse_controls": true
   },
@@ -82,7 +82,9 @@
 	"cooldown_min": 1.4,
 	"cooldown_max": 2.5,
 	"exposure_duration": 0.8,
-	"exposure_decay_per_second": 1.5
+	"exposure_decay_per_second": 1.5,
+	"paparazzi_alert_radius": 420.0,
+	"paparazzi_alert_duration": 2.6
   },
   "tourist_types": {
 	"regular": {
@@ -107,7 +109,12 @@
 	  "video_hit_interval": 1.0,
 	  "view_radius": 260.0,
 	  "fov_degrees": 85.0,
-	  "exposure_duration": 1.1
+	  "exposure_duration": 1.1,
+	  "track_walk_radius": 305.0,
+	  "track_walk_fov_degrees": 190.0,
+	  "track_dash_radius": 410.0,
+	  "track_dash_fov_degrees": 290.0,
+	  "track_dash_lock_duration": 1.85
 	},
 	"elderly": {
 	  "speed_multiplier": 0.72,

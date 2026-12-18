@@ -19,6 +19,8 @@ const EAST_WING := Rect2(1492, 110, 828, 1580)
 		queue_redraw()
 
 var theme_id := "louvre"
+var _cached_wall_rects: Array[Rect2] = []
+var _cached_wall_child_count := -1
 
 func set_theme(new_theme: String) -> void:
 	theme_id = new_theme
@@ -44,9 +46,18 @@ func set_active(value: bool) -> void:
 		wall.collision_layer = 1 if value else 0
 
 func wall_rects() -> Array[Rect2]:
+	var walls_node := get_node("Walls")
+	var child_count := walls_node.get_child_count()
+	if not Engine.is_editor_hint() and is_inside_tree() and child_count == _cached_wall_child_count:
+		return _cached_wall_rects
 	var result: Array[Rect2] = []
-	for wall in get_node("Walls").get_children():
-		result.append(wall.world_rect())
+	result.resize(child_count)
+	var children := walls_node.get_children()
+	for i in child_count:
+		result[i] = children[i].world_rect()
+	if not Engine.is_editor_hint() and is_inside_tree():
+		_cached_wall_rects = result
+		_cached_wall_child_count = child_count
 	return result
 
 func artwork_nodes() -> Array[MuseumArtwork]:
