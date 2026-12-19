@@ -69,6 +69,8 @@ func _draw() -> void:
 		"column":
 			if theme_id == "north_pole_ice_cave":
 				_draw_ice_stalagmite(rect)
+			elif theme_id == "hawaii_rainforest":
+				_draw_rainforest_boulder(rect)
 			else:
 				_draw_prop_with_shadow(COLUMN_TEXTURE, wall_size.x * 1.05, rect.end.y + 3.0, Vector2(wall_size.x * 0.50, 17.0))
 		_:
@@ -105,6 +107,46 @@ func _draw_ice_stalagmite(rect: Rect2) -> void:
 	var outline := PackedVector2Array([p_left, Vector2(-hw * 0.62, base_y - h * 0.58), apex, Vector2(hw * 0.58, base_y - h * 0.52), spur_apex, p_right, p_mid_r, p_mid_l, p_left])
 	draw_polyline(outline, Color("#6A97B0"), 1.5)
 
+func _draw_rainforest_boulder(rect: Rect2) -> void:
+	var base_y := rect.end.y + 2.0
+	var hw := wall_size.x * 0.50
+	var h := wall_size.x * 1.08
+	draw_set_transform(Vector2(2.0, base_y - 2.0), 0.0, Vector2(1.08, 0.38))
+	draw_circle(Vector2.ZERO, hw * 1.06, Color(0.16, 0.24, 0.14, 0.26))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	var rock_poly := PackedVector2Array([
+		Vector2(-hw * 0.94, base_y - 8.0),
+		Vector2(-hw * 0.78, base_y - h * 0.68),
+		Vector2(-hw * 0.24, base_y - h),
+		Vector2(hw * 0.38, base_y - h * 0.92),
+		Vector2(hw * 0.92, base_y - h * 0.46),
+		Vector2(hw * 0.86, base_y - 5.0),
+		Vector2(hw * 0.18, base_y + 2.0),
+		Vector2(-hw * 0.42, base_y + 1.0),
+	])
+	draw_colored_polygon(rock_poly, Color("#595650"))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-hw * 0.78, base_y - h * 0.68),
+		Vector2(-hw * 0.24, base_y - h),
+		Vector2(hw * 0.38, base_y - h * 0.92),
+		Vector2(hw * 0.16, base_y - h * 0.36),
+		Vector2(-hw * 0.45, base_y - h * 0.32),
+	]), Color("#716D65"))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-hw * 0.68, base_y - h * 0.66),
+		Vector2(-hw * 0.24, base_y - h * 1.02),
+		Vector2(hw * 0.42, base_y - h * 0.94),
+		Vector2(hw * 0.56, base_y - h * 0.58),
+		Vector2(hw * 0.06, base_y - h * 0.52),
+		Vector2(-hw * 0.36, base_y - h * 0.48),
+	]), Color("#4D7E45"))
+	draw_circle(Vector2(-hw * 0.64, base_y - 8.0), 9.0, Color("#3E6E39"))
+	draw_circle(Vector2(hw * 0.68, base_y - 7.0), 8.0, Color("#4D8244"))
+	var outline := rock_poly.duplicate()
+	outline.append(rock_poly[0])
+	draw_polyline(outline, Color("#3E3B36"), 1.5)
+
 func _draw_prop_with_shadow(tex: Texture2D, target_width: float, bottom_y: float, shadow_radii: Vector2) -> void:
 	draw_set_transform(Vector2(0.0, bottom_y - 3.0), 0.0, Vector2(1.0, shadow_radii.y / maxf(shadow_radii.x, 1.0)))
 	draw_circle(Vector2.ZERO, shadow_radii.x, Color(0.26, 0.22, 0.17, 0.17))
@@ -127,6 +169,48 @@ func _draw_gallery_wall(rect: Rect2, height: float) -> void:
 
 	var raised_rect := Rect2(rect.position - Vector2(0.0, height), rect.size)
 	var front_rect := Rect2(Vector2(rect.position.x, raised_rect.end.y), Vector2(rect.size.x, height))
+
+	if theme_id == "hawaii_rainforest":
+		draw_rect(Rect2(rect.position.x + 2.0, rect.end.y, rect.size.x, 7.0), Color(0.14, 0.24, 0.14, 0.22), true)
+		draw_rect(front_rect, Color("#65503D"), true)
+		var root_base_h := minf(height * 0.34, 15.0)
+		draw_rect(Rect2(Vector2(front_rect.position.x, front_rect.end.y - root_base_h), Vector2(front_rect.size.x, root_base_h)), Color("#4C3B2C"), true)
+		var rx := front_rect.position.x + 18.0
+		while rx < front_rect.end.x - 16.0:
+			draw_line(Vector2(rx, front_rect.position.y + 4.0), Vector2(rx - 6.0, front_rect.end.y), Color(0.48, 0.37, 0.26, 0.55), 2.2)
+			rx += 34.0
+		var moss_lip_h := minf(8.0, height * 0.28)
+		draw_rect(Rect2(front_rect.position, Vector2(front_rect.size.x, moss_lip_h)), Color("#4E8047"), true)
+		draw_line(Vector2(front_rect.position.x, front_rect.end.y), front_rect.end, Color("#372A1F"), 2.0)
+
+		draw_rect(raised_rect, Color("#3B693A"), true)
+		if raised_rect.size.x > 16.0 and raised_rect.size.y > 16.0:
+			draw_rect(raised_rect.grow(-4.0), Color("#497B45"), true)
+			var canopy_cols := [Color("#588D50"), Color("#3F6F3D"), Color("#639858"), Color("#335D33")]
+			var step_x := 46.0
+			var step_y := 42.0
+			var col_i := 0
+			var cx := raised_rect.position.x + 22.0
+			while cx < raised_rect.end.x - 16.0:
+				var row_i := 0
+				var cy := raised_rect.position.y + 18.0
+				while cy < raised_rect.end.y - 12.0:
+					var h_seed := col_i * 73 + row_i * 139 + int(absf(global_position.x))
+					var jx := float((h_seed * 17) % 21 - 10)
+					var jy := float((h_seed * 31) % 17 - 8)
+					var rad := 15.0 + float(h_seed % 4) * 3.5
+					var pt := Vector2(
+						clampf(cx + jx, raised_rect.position.x + rad + 2.0, maxf(raised_rect.end.x - rad - 2.0, raised_rect.position.x + rad + 2.0)),
+						clampf(cy + jy, raised_rect.position.y + rad + 2.0, maxf(raised_rect.end.y - rad - 2.0, raised_rect.position.y + rad + 2.0))
+					)
+					if raised_rect.grow(-3.0).has_point(pt):
+						draw_circle(pt, rad, canopy_cols[posmod(h_seed, canopy_cols.size())])
+					cy += step_y
+					row_i += 1
+				cx += step_x
+				col_i += 1
+		draw_rect(raised_rect, Color("#294A2A"), false, 1.8)
+		return
 
 	if theme_id == "north_pole_ice_cave":
 		# Sculpted glacial ice-cavern wall with faceted cyan ice front, hanging icicles, and snow crest.

@@ -66,6 +66,33 @@ func artwork_nodes() -> Array[MuseumArtwork]:
 		result.append(artwork as MuseumArtwork)
 	return result
 
+func get_world_size() -> Vector2:
+	if plan_style == "hawaii_rainforest_trail":
+		return Vector2(4800.0, 900.0)
+	return WORLD_RECT.size
+
+func creek_hazard_zones() -> Array[Dictionary]:
+	if plan_style != "hawaii_rainforest_trail":
+		return []
+	return [
+		{
+			"rect": Rect2(2180.0, 322.0, 480.0, 40.0),
+			"respawn": Vector2(2075.0, 450.0),
+		},
+		{
+			"rect": Rect2(2180.0, 538.0, 480.0, 62.0),
+			"respawn": Vector2(2075.0, 450.0),
+		},
+		{
+			"rect": Rect2(3130.0, 738.0, 200.0, 56.0),
+			"respawn": Vector2(2975.0, 645.0),
+		},
+		{
+			"rect": Rect2(3470.0, 738.0, 200.0, 56.0),
+			"respawn": Vector2(2975.0, 645.0),
+		},
+	]
+
 func _draw() -> void:
 	match plan_style:
 		"louvre_cour_carree":
@@ -86,6 +113,12 @@ func _draw() -> void:
 		"arctic_ice_cave":
 			_draw_arctic_ice_cave_floor()
 			return
+		"hawaii_rainforest_trail":
+			_draw_hawaii_rainforest_trail_floor()
+			return
+	if theme_id == "hawaii_rainforest":
+		_draw_hawaii_rainforest_trail_floor()
+		return
 	if theme_id == "north_pole_ice_cave":
 		_draw_arctic_ice_cave_floor()
 		return
@@ -578,3 +611,141 @@ func _draw_arctic_ice_cave_floor() -> void:
 			Vector2(beam_x + 140.0, 620.0),
 		])
 		draw_colored_polygon(poly, Color(0.64, 0.96, 0.88, 0.12))
+
+func _draw_hawaii_rainforest_trail_floor() -> void:
+	var hw_world := Rect2(Vector2.ZERO, Vector2(4800.0, 900.0))
+	var hw_floor := Rect2(80.0, 92.0, 4640.0, 716.0)
+	draw_rect(hw_world, Color("#2D4F35"))
+	draw_rect(hw_floor, Color("#6D8D5B"))
+
+	# Soft mossy rainforest turf texture & fern leaf patches across the jungle floor.
+	var moss_patches := [Color("#638451"), Color("#789864"), Color("#5B7B4A")]
+	var px := 130.0
+	var p_idx := 0
+	while px < 4680.0:
+		var py := 140.0
+		while py < 770.0:
+			var jx := fmod(float((p_idx * 43) % 59), 44.0) - 22.0
+			var jy := fmod(float((p_idx * 67) % 53), 38.0) - 19.0
+			draw_circle(Vector2(px + jx, py + jy), 26.0 + float(p_idx % 3) * 8.0, moss_patches[p_idx % 3])
+			py += 135.0
+			p_idx += 1
+		px += 165.0
+
+	# Main compacted Hawaiian volcanic dirt & sandstone trail ribbon (Zones 1, 2, 5 + connectors).
+	var dirt_outer := Color("#B8986C")
+	var dirt_inner := Color("#CEB187")
+	var trail_segments := [
+		Rect2(90.0, 340.0, 1020.0, 260.0),   # Zone 1 Banyan Trailhead main path
+		Rect2(470.0, 170.0, 340.0, 210.0),   # Banyan Arch north pocket
+		Rect2(1070.0, 315.0, 1070.0, 285.0), # Zone 2 Bamboo & Petroglyph main path
+		Rect2(1500.0, 560.0, 480.0, 190.0),  # Petroglyph & Shave Ice clearing
+		Rect2(1840.0, 180.0, 260.0, 180.0),  # Coconut Water clearing
+		Rect2(2680.0, 185.0, 360.0, 520.0),  # East Ravine junction & Rope Bridge overlook
+		Rect2(3760.0, 190.0, 930.0, 535.0),  # Zone 5 Manoa Falls amphitheater
+	]
+	for seg: Rect2 in trail_segments:
+		draw_rect(seg, dirt_outer)
+		draw_rect(seg.grow(-10.0), dirt_inner)
+
+	# Stepping flagstones embedded along the dirt trail.
+	var sx := 150.0
+	var s_idx := 0
+	while sx < 2080.0:
+		var sy := 455.0 + sin(sx * 0.008) * 38.0
+		draw_set_transform(Vector2(sx, sy), 0.0, Vector2(1.35, 0.78))
+		draw_circle(Vector2.ZERO, 15.0 + float(s_idx % 3) * 2.5, Color("#988E7E"))
+		draw_circle(Vector2(-2.0, -2.0), 11.0, Color("#B0A696"))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		sx += 68.0
+		s_idx += 1
+
+	# Zone 3 (x=2160..2680): Misty Jungle Ravine Gorge & Single-File Rope Suspension Bridge!
+	var ravine := Rect2(2170.0, 92.0, 500.0, 716.0)
+	draw_rect(ravine, Color("#2E6F73"))
+	draw_rect(ravine.grow(-18.0), Color("#3D8B8E"))
+	# Cascading whitewater foam streaks down the gorge.
+	var wy := 115.0
+	while wy < 785.0:
+		var wx := 2240.0 + fmod(wy * 1.7, 340.0)
+		draw_line(Vector2(wx, wy), Vector2(wx + 18.0, wy + 34.0), Color(0.86, 0.97, 0.96, 0.48), 2.4)
+		draw_arc(Vector2(2420.0, wy), 58.0, 0.15 * PI, 0.85 * PI, 16, Color(0.84, 0.96, 0.95, 0.30), 1.8)
+		wy += 64.0
+
+	# Unrailed splash warning ripples just outside the rope bridge deck (y=322..362 & y=538..578).
+	for splash_y: float in [342.0, 558.0]:
+		var rx := 2220.0
+		while rx < 2640.0:
+			draw_arc(Vector2(rx, splash_y), 16.0, 0.0, TAU, 20, Color(0.88, 0.98, 0.98, 0.45), 1.3)
+			rx += 76.0
+
+	# Wooden Plank & Hemp-Rope Suspension Bridge (x=2155..2685, y=364..536).
+	var bridge := Rect2(2155.0, 364.0, 530.0, 172.0)
+	draw_rect(Rect2(bridge.position + Vector2(0.0, 10.0), bridge.size), Color(0.11, 0.24, 0.26, 0.36))
+	draw_rect(bridge, Color("#7B5738"))
+	var plank_x := bridge.position.x + 6.0
+	var p_num := 0
+	while plank_x < bridge.end.x - 8.0:
+		var p_col := Color("#A87C51") if p_num % 2 == 0 else Color("#9A6F46")
+		draw_rect(Rect2(plank_x, bridge.position.y + 8.0, 14.0, bridge.size.y - 16.0), p_col)
+		plank_x += 18.0
+		p_num += 1
+	# Thick braided hemp side ropes & anchor posts.
+	draw_line(Vector2(bridge.position.x, bridge.position.y + 5.0), Vector2(bridge.end.x, bridge.position.y + 5.0), Color("#CBB07A"), 5.0)
+	draw_line(Vector2(bridge.position.x, bridge.end.y - 5.0), Vector2(bridge.end.x, bridge.end.y - 5.0), Color("#CBB07A"), 5.0)
+	for post_x: float in [bridge.position.x + 6.0, bridge.end.x - 6.0]:
+		for post_y: float in [bridge.position.y + 6.0, bridge.end.y - 6.0]:
+			draw_circle(Vector2(post_x, post_y), 8.0, Color("#5A3D24"))
+			draw_circle(Vector2(post_x, post_y), 5.0, Color("#B68B59"))
+
+	# Zone 4 (x=3020..3780): Split Upper Wooden Canopy Boardwalk vs Lower Creek Stepping-Stones!
+	var boardwalk := Rect2(3020.0, 150.0, 760.0, 210.0)
+	draw_rect(Rect2(boardwalk.position + Vector2(0.0, 6.0), boardwalk.size), Color(0.18, 0.28, 0.17, 0.26))
+	draw_rect(boardwalk, Color("#8B623F"))
+	draw_rect(boardwalk.grow(-8.0), Color("#AD8157"))
+	var bw_x := boardwalk.position.x + 14.0
+	while bw_x < boardwalk.end.x - 10.0:
+		draw_line(Vector2(bw_x, boardwalk.position.y + 8.0), Vector2(bw_x, boardwalk.end.y - 8.0), Color(0.38, 0.25, 0.14, 0.34), 1.4)
+		bw_x += 20.0
+	draw_rect(boardwalk.grow(-4.0), Color("#6A482B"), false, 3.0)
+
+	# Lower Creek Branch & Giant Basalt Stepping-Stones (x=3020..3780, y=555..796).
+	var creek_bed := Rect2(3020.0, 560.0, 760.0, 236.0)
+	draw_rect(creek_bed, Color("#4A8F8E"))
+	draw_rect(Rect2(3020.0, 560.0, 760.0, 172.0), Color("#92A67D")) # Shallow mossy gravel ford
+	draw_rect(Rect2(3020.0, 732.0, 760.0, 64.0), Color("#347D80")) # Deep rushing creek channel along south edge!
+	var st_x := 3055.0
+	var st_i := 0
+	while st_x < 3755.0:
+		var st_y := 642.0 + sin(float(st_i) * 1.1) * 26.0
+		draw_set_transform(Vector2(st_x, st_y), 0.0, Vector2(1.42, 0.86))
+		draw_circle(Vector2(2.0, 3.0), 26.0, Color(0.16, 0.28, 0.25, 0.28))
+		draw_circle(Vector2.ZERO, 25.0, Color("#7F857B"))
+		draw_circle(Vector2(-3.0, -3.0), 19.0, Color("#9BA196"))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		st_x += 74.0
+		st_i += 1
+
+	# Zone 5 (x=4150..4520): Mānoa Twin Falls Plunge Lagoon along North Cliff!
+	var lagoon := Rect2(4150.0, 104.0, 340.0, 126.0)
+	draw_rect(lagoon, Color("#2F7E83"))
+	draw_rect(lagoon.grow(-10.0), Color("#46A0A3"))
+	for rip_r: float in [42.0, 74.0, 108.0]:
+		draw_arc(Vector2(4320.0, 165.0), rip_r, 0.05 * PI, 0.95 * PI, 28, Color(0.88, 0.98, 0.97, 0.45), 1.8)
+
+	# Golden Hawaiian Rainforest Sunbeams filtering diagonally across the trail.
+	for beam_x: float in [380.0, 1190.0, 2360.0, 3360.0, 4240.0]:
+		var poly := PackedVector2Array([
+			Vector2(beam_x, 96.0),
+			Vector2(beam_x + 150.0, 96.0),
+			Vector2(beam_x + 275.0, 660.0),
+			Vector2(beam_x + 125.0, 660.0),
+		])
+		draw_colored_polygon(poly, Color(0.99, 0.97, 0.76, 0.13))
+
+	_draw_floor_inscription("BANYAN TRAILHEAD", Vector2(285.0, 565.0), Color(0.32, 0.24, 0.15, 0.68), 12)
+	_draw_floor_inscription("BAMBOO CATHEDRAL", Vector2(1240.0, 572.0), Color(0.32, 0.24, 0.15, 0.66), 12)
+	_draw_floor_inscription("ROPE BRIDGE RAVINE", Vector2(2420.0, 452.0), Color(0.98, 0.95, 0.86, 0.78), 12)
+	_draw_floor_inscription("CANOPY BOARDWALK", Vector2(3400.0, 336.0), Color(0.98, 0.94, 0.85, 0.72), 11)
+	_draw_floor_inscription("CREEK STEPPING-STONES", Vector2(3400.0, 712.0), Color(0.22, 0.32, 0.24, 0.74), 11)
+	_draw_floor_inscription("MĀNOA TWIN FALLS", Vector2(4320.0, 430.0), Color(0.32, 0.24, 0.15, 0.68), 13)

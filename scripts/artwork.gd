@@ -117,10 +117,10 @@ func _local_carpet_polygon() -> PackedVector2Array:
 	return pts
 
 func _frame_rect() -> Rect2:
-	return ICE_ART_FRAME if theme_id == "north_pole_ice_cave" else ART_FRAME
+	return ICE_ART_FRAME if theme_id in ["north_pole_ice_cave", "hawaii_rainforest"] else ART_FRAME
 
 func _image_rect() -> Rect2:
-	return ICE_ART_IMAGE if theme_id == "north_pole_ice_cave" else ART_IMAGE
+	return ICE_ART_IMAGE if theme_id in ["north_pole_ice_cave", "hawaii_rainforest"] else ART_IMAGE
 
 func _draw() -> void:
 	var frame_r := _frame_rect()
@@ -129,7 +129,7 @@ func _draw() -> void:
 	var rug_center := Vector2(0.0, 92.0)
 	if not rug_poly.is_empty():
 		rug_center = _draw_viewing_rug(rug_poly)
-		if theme_id != "la_modern":
+		if theme_id not in ["la_modern", "hawaii_rainforest"]:
 			_draw_velvet_stanchions(rug_center)
 
 	# Soft contact shadow behind the frame.
@@ -142,6 +142,12 @@ func _draw() -> void:
 		draw_rect(frame_r.grow(-2.0), Color("#C2E4F2") if not visited else Color("#AEE0D6"), true)
 		draw_rect(frame_r.grow(-4.8), Color("#7FAAC0"), true)
 		draw_rect(frame_r.grow(-6.2), Color("#EFFAFE"), true)
+	elif theme_id == "hawaii_rainforest":
+		# Carved Hawaiian koa-wood & golden-bamboo trail viewpoint signboard.
+		draw_rect(frame_r, Color("#4A321F"), true)
+		draw_rect(frame_r.grow(-2.2), Color("#C39B58") if not visited else Color("#588E68"), true)
+		draw_rect(frame_r.grow(-4.6), Color("#6B492D"), true)
+		draw_rect(frame_r.grow(-6.2), Color("#F4EDE0"), true)
 	elif theme_id == "la_modern":
 		# Contemporary shadow-box float frame.
 		draw_rect(frame_r, Color("#2A2E35"), true)
@@ -228,6 +234,17 @@ func _draw_viewing_rug(poly: PackedVector2Array) -> Vector2:
 		var offset := p - center
 		inner_poly.append(center + offset * Vector2(0.89, 0.82))
 		core_poly.append(center + offset * Vector2(0.80, 0.68))
+
+	if theme_id == "hawaii_rainforest":
+		draw_colored_polygon(shadow_poly, Color(0.14, 0.22, 0.13, 0.22))
+		draw_colored_polygon(poly, Color("#9C734B") if not visited else Color("#6C8D6B"))
+		var hw_outer := poly.duplicate()
+		hw_outer.append(poly[0])
+		draw_polyline(hw_outer, Color("#5A3E24") if not visited else Color("#386647"), 2.0)
+		var hw_inner := inner_poly.duplicate()
+		hw_inner.append(inner_poly[0])
+		draw_polyline(hw_inner, Color(0.95, 0.88, 0.74, 0.52), 1.2)
+		return center
 
 	if theme_id == "north_pole_ice_cave":
 		# Frosted expedition snow-and-ice viewing zone with braided polar rope border.

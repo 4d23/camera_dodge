@@ -87,6 +87,8 @@ func _draw_pyramid_entrance(font: Font) -> void:
 		label = "ROTUNDA ENTRANCE"
 	elif theme_id == "north_pole_ice_cave":
 		label = "ICE CAVE AIRLOCK"
+	elif theme_id == "hawaii_rainforest":
+		label = "BANYAN TRAILHEAD"
 	var lsize := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 	var pill := Rect2(Vector2(-34.0, -70.0), Vector2(lsize.x + 12.0, 17.0))
 	draw_rect(pill, Color(0.96, 0.94, 0.89, 0.86), true)
@@ -97,9 +99,14 @@ func _draw_gallery_exit(font: Font) -> void:
 	# Limestone threshold mat + classic green Louvre exit plaque.
 	var mat := Rect2(-34.0, -52.0, 68.0, 104.0)
 	draw_rect(Rect2(mat.position + Vector2(2, 2.5), mat.size), Color(0.24, 0.21, 0.17, 0.14), true)
-	draw_rect(mat, Color("#D4E8F2") if theme_id == "north_pole_ice_cave" else Color("#E3DDD0"), true)
-	draw_rect(mat, Color("#6D97AE") if theme_id == "north_pole_ice_cave" else Color("#9E9585"), false, 1.5)
-	draw_rect(mat.grow(-5.0), Color("#B4D4E4") if theme_id == "north_pole_ice_cave" else Color("#CFC7B6"), false, 1.0)
+	if theme_id == "hawaii_rainforest":
+		draw_rect(mat, Color("#A4794E"), true)
+		draw_rect(mat, Color("#5A3E24"), false, 1.6)
+		draw_rect(mat.grow(-5.0), Color("#C69B6C"), false, 1.0)
+	else:
+		draw_rect(mat, Color("#D4E8F2") if theme_id == "north_pole_ice_cave" else Color("#E3DDD0"), true)
+		draw_rect(mat, Color("#6D97AE") if theme_id == "north_pole_ice_cave" else Color("#9E9585"), false, 1.5)
+		draw_rect(mat.grow(-5.0), Color("#B4D4E4") if theme_id == "north_pole_ice_cave" else Color("#CFC7B6"), false, 1.0)
 	# Brass threshold bar along the east edge.
 	draw_rect(Rect2(mat.end.x - 5.0, mat.position.y + 4.0, 3.0, mat.size.y - 8.0), Color("#B89858"), true)
 

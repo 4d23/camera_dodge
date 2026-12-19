@@ -1,0 +1,255 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/museum_level.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/museum_wall.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/artwork.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/hw_banyan_arch.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/hw_bamboo_cathedral.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/hw_mossy_petroglyphs.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/hw_orchid_grove.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/hw_rope_bridge.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/artworks/world/hw_manoa_falls.png" id="9"]
+[ext_resource type="Script" path="res://scripts/location_marker.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/water_shop.gd" id="11"]
+[ext_resource type="Script" path="res://scripts/ice_cream_shop.gd" id="12"]
+
+[node name="Level0" type="Node2D"]
+script = ExtResource("1")
+floor_number = 0
+plan_style = "hawaii_rainforest_trail"
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="NorthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(2400, 75)
+script = ExtResource("2")
+wall_size = Vector2(4700, 34)
+
+[node name="SouthBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(2400, 825)
+script = ExtResource("2")
+wall_size = Vector2(4700, 34)
+
+[node name="WestBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(65, 450)
+script = ExtResource("2")
+wall_size = Vector2(30, 780)
+
+[node name="EastBoundary" type="StaticBody2D" parent="Walls"]
+position = Vector2(4735, 450)
+script = ExtResource("2")
+wall_size = Vector2(30, 780)
+
+[node name="TrailheadNorthCanopy" type="StaticBody2D" parent="Walls"]
+position = Vector2(275, 200)
+script = ExtResource("2")
+wall_size = Vector2(390, 216)
+
+[node name="TrailheadSouthJungle" type="StaticBody2D" parent="Walls"]
+position = Vector2(540, 714)
+script = ExtResource("2")
+wall_size = Vector2(920, 188)
+
+[node name="BambooNorthWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(1310, 194)
+script = ExtResource("2")
+wall_size = Vector2(1000, 204)
+
+[node name="BambooSouthWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(1250, 714)
+script = ExtResource("2")
+wall_size = Vector2(500, 188)
+
+[node name="RavineCliffNorth" type="StaticBody2D" parent="Walls"]
+position = Vector2(2420, 207)
+script = ExtResource("2")
+wall_size = Vector2(560, 230)
+
+[node name="RavineCliffSouth" type="StaticBody2D" parent="Walls"]
+position = Vector2(2420, 725)
+script = ExtResource("2")
+wall_size = Vector2(560, 166)
+
+[node name="SplitRidgeIsland" type="StaticBody2D" parent="Walls"]
+position = Vector2(3400, 460)
+script = ExtResource("2")
+wall_size = Vector2(720, 196)
+
+[node name="SummitNorthShoulder" type="StaticBody2D" parent="Walls"]
+position = Vector2(3980, 175)
+script = ExtResource("2")
+wall_size = Vector2(260, 166)
+
+[node name="SummitSouthJungle" type="StaticBody2D" parent="Walls"]
+position = Vector2(4280, 728)
+script = ExtResource("2")
+wall_size = Vector2(760, 160)
+
+[node name="BanyanBoulder1" type="StaticBody2D" parent="Walls"]
+position = Vector2(540, 490)
+script = ExtResource("2")
+wall_size = Vector2(72, 72)
+structure_type = "column"
+
+[node name="BanyanBoulder2" type="StaticBody2D" parent="Walls"]
+position = Vector2(880, 440)
+script = ExtResource("2")
+wall_size = Vector2(72, 72)
+structure_type = "column"
+
+[node name="BambooBoulderW" type="StaticBody2D" parent="Walls"]
+position = Vector2(1060, 505)
+script = ExtResource("2")
+wall_size = Vector2(70, 70)
+structure_type = "column"
+
+[node name="BambooBoulderE" type="StaticBody2D" parent="Walls"]
+position = Vector2(1430, 495)
+script = ExtResource("2")
+wall_size = Vector2(70, 70)
+structure_type = "column"
+
+[node name="RavineBoulder" type="StaticBody2D" parent="Walls"]
+position = Vector2(2845, 535)
+script = ExtResource("2")
+wall_size = Vector2(74, 74)
+structure_type = "column"
+
+[node name="CreekBoulder1" type="StaticBody2D" parent="Walls"]
+position = Vector2(3240, 645)
+script = ExtResource("2")
+wall_size = Vector2(68, 68)
+structure_type = "column"
+
+[node name="CreekBoulder2" type="StaticBody2D" parent="Walls"]
+position = Vector2(3560, 635)
+script = ExtResource("2")
+wall_size = Vector2(68, 68)
+structure_type = "column"
+
+[node name="FallsBoulderNW" type="StaticBody2D" parent="Walls"]
+position = Vector2(4020, 395)
+script = ExtResource("2")
+wall_size = Vector2(74, 74)
+structure_type = "column"
+
+[node name="FallsBoulderSW" type="StaticBody2D" parent="Walls"]
+position = Vector2(4120, 560)
+script = ExtResource("2")
+wall_size = Vector2(72, 72)
+structure_type = "column"
+
+[node name="FallsBoulderSE" type="StaticBody2D" parent="Walls"]
+position = Vector2(4440, 545)
+script = ExtResource("2")
+wall_size = Vector2(74, 74)
+structure_type = "column"
+
+[node name="RegistrationDesk" type="StaticBody2D" parent="Walls"]
+position = Vector2(330, 355)
+script = ExtResource("2")
+wall_size = Vector2(140, 48)
+structure_type = "registration_desk"
+visual_height = 19.0
+
+[node name="InformationKiosk" type="StaticBody2D" parent="Walls"]
+position = Vector2(1585, 365)
+script = ExtResource("2")
+wall_size = Vector2(74, 74)
+structure_type = "information_kiosk"
+
+[node name="WaterShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1965, 205)
+script = ExtResource("11")
+
+[node name="IceCreamShop" type="StaticBody2D" parent="Walls"]
+position = Vector2(1585, 705)
+script = ExtResource("12")
+
+[node name="Artworks" type="Node2D" parent="."]
+
+[node name="GiantBanyanArch" type="Node2D" parent="Artworks"]
+position = Vector2(640, 200)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "GIANT BANYAN ARCH"
+room_name = "BANYAN TRAILHEAD · MĀNOA"
+artwork_texture = ExtResource("4")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/GiantBanyanArch"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 104, -52, 104)
+
+[node name="BambooCathedral" type="Node2D" parent="Artworks"]
+position = Vector2(1240, 365)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "BAMBOO CATHEDRAL"
+room_name = "EMERALD STALK TUNNEL · MĀNOA"
+artwork_texture = ExtResource("5")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/BambooCathedral"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 104, -52, 104)
+
+[node name="MossyPetroglyphs" type="Node2D" parent="Artworks"]
+position = Vector2(1790, 725)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "MOSSY PETROGLYPHS"
+room_name = "BASALT CLEARING · MĀNOA"
+artwork_texture = ExtResource("6")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/MossyPetroglyphs"]
+polygon = PackedVector2Array(-52, -104, 52, -104, 52, -62, -52, -62)
+
+[node name="RopeBridgeRavine" type="Node2D" parent="Artworks"]
+position = Vector2(2835, 200)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "ROPE BRIDGE RAVINE"
+room_name = "SUSPENSION GORGE · MĀNOA"
+artwork_texture = ExtResource("8")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/RopeBridgeRavine"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 104, -52, 104)
+
+[node name="OrchidAndParrotGrove" type="Node2D" parent="Artworks"]
+position = Vector2(3400, 194)
+scale = Vector2(1.25, 1.25)
+script = ExtResource("3")
+artwork_name = "ORCHID & PARROT GROVE"
+room_name = "CANOPY BOARDWALK · MĀNOA"
+artwork_texture = ExtResource("7")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/OrchidAndParrotGrove"]
+polygon = PackedVector2Array(-52, 52, 52, 52, 52, 88, -52, 88)
+
+[node name="ManoaTwinFalls" type="Node2D" parent="Artworks"]
+position = Vector2(4320, 206)
+scale = Vector2(1.3, 1.3)
+script = ExtResource("3")
+artwork_name = "MANOA TWIN FALLS"
+room_name = "SUMMIT LAGOON · MĀNOA"
+artwork_texture = ExtResource("9")
+
+[node name="Carpet" type="Polygon2D" parent="Artworks/ManoaTwinFalls"]
+polygon = PackedVector2Array(-52, 62, 52, 62, 52, 104, -52, 104)
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="Entrance" type="Node2D" parent="Markers"]
+position = Vector2(180, 465)
+scale = Vector2(1.15, 1.15)
+script = ExtResource("10")
+marker_type = "Entrance"
+
+[node name="Exit" type="Node2D" parent="Markers"]
+position = Vector2(4635, 455)
+scale = Vector2(1.2, 1.2)
+script = ExtResource("10")
+marker_type = "Exit"
+
+[node name="Stairs" type="Node2D" parent="Markers"]
+visible = false
+position = Vector2(200, 200)
+script = ExtResource("10")
+marker_type = "Stairs"

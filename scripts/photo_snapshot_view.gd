@@ -24,6 +24,15 @@ const ARCTIC_LIVESTREAM_COMMENTS := [
 	"she's pretending to be an ice statue",
 ]
 
+const HAWAII_LIVESTREAM_COMMENTS := [
+	"chat: straw sun-hat photobomb at Manoa Falls!!",
+	"wait look behind u on the rope bridge lol",
+	"hiding behind a mossy banyan tree 10/10",
+	"trail map shield failed!! aloha!!",
+	"caught mid-stumble on the jungle trail!!",
+	"is she pretending to be a tiki statue?!",
+]
+
 const LIVESTREAM_COMMENTS := [
 	"chat: yellow raincoat photobomb!!",
 	"wait look behind u lol",
@@ -205,6 +214,10 @@ func _draw_art_photograph(c: Control) -> void:
 		c.draw_rect(Rect2(0.0, floor_y * 0.68, w, floor_y * 0.32), Color("#6D4D35"), true)
 		c.draw_line(Vector2(0.0, floor_y * 0.68), Vector2(w, floor_y * 0.68), Color("#B69758"), 1.6)
 		c.draw_rect(Rect2(0.0, floor_y, w, h - floor_y), Color("#EAE2D1"), true)
+	elif theme_id == "hawaii_rainforest":
+		c.draw_rect(Rect2(0.0, 0.0, w, floor_y), Color("#4C7948"), true)
+		c.draw_rect(Rect2(0.0, floor_y - 6.0, w, 6.0), Color("#5D4531"), true)
+		c.draw_rect(Rect2(0.0, floor_y, w, h - floor_y), Color("#B8986C"), true)
 	else:
 		c.draw_rect(Rect2(0.0, 0.0, w, floor_y), Color("#CFD5C7"), true)
 		c.draw_rect(Rect2(0.0, 0.0, w, 6.0), Color("#E4DDD0"), true)
@@ -248,6 +261,10 @@ func _draw_art_photograph(c: Control) -> void:
 		c.draw_rect(frame_rect, Color("#493322"), true)
 		c.draw_rect(frame_rect.grow(-2.0), Color("#B89855"), true)
 		c.draw_rect(frame_rect.grow(-4.0), Color("#F2EBD9"), true)
+	elif theme_id == "hawaii_rainforest":
+		c.draw_rect(frame_rect, Color("#4A321F"), true)
+		c.draw_rect(frame_rect.grow(-2.0), Color("#C39B58"), true)
+		c.draw_rect(frame_rect.grow(-4.0), Color("#F4EDE0"), true)
 	else:
 		c.draw_rect(frame_rect, Color("#5A4730"), true)
 		c.draw_rect(frame_rect.grow(-2.0), Color("#C6A664"), true)
@@ -264,7 +281,7 @@ func _draw_art_photograph(c: Control) -> void:
 		c.draw_rect(plaque, Color("#D8C394") if theme_id != "la_modern" else Color("#E4E7EA"), true)
 		c.draw_rect(plaque, Color("#7A6844"), false, 0.8)
 
-	if theme_id != "la_modern":
+	if theme_id not in ["la_modern", "hawaii_rainforest"]:
 		var rope_y := floor_y + (h - floor_y) * 0.25
 		var p_left := Vector2(w * 0.24, rope_y - (10.0 if large_mode else 6.0))
 		var p_right := Vector2(w * 0.76, rope_y - (10.0 if large_mode else 6.0))
@@ -340,7 +357,11 @@ func _draw_photobomb_scene(c: Control) -> void:
 		c.draw_string(font, live_pill.position + Vector2(15.0 if large_mode else 11.0, live_pill.size.y - (4.0 if large_mode else 3.0)), "LIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if large_mode else 7, Color.WHITE)
 
 		var pose_idx := int(snapshot.get("funny_pose_index", 0))
-		var comments_pool: Array = ARCTIC_LIVESTREAM_COMMENTS if theme_id == "north_pole_ice_cave" else LIVESTREAM_COMMENTS
+		var comments_pool: Array = LIVESTREAM_COMMENTS
+		if theme_id == "north_pole_ice_cave":
+			comments_pool = ARCTIC_LIVESTREAM_COMMENTS
+		elif theme_id == "hawaii_rainforest":
+			comments_pool = HAWAII_LIVESTREAM_COMMENTS
 		var chat_msg: String = comments_pool[posmod(pose_idx, comments_pool.size())]
 		var chat_h := 20.0 if large_mode else 14.0
 		var chat_w := minf(w - 14.0, font.get_string_size(chat_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if large_mode else 7).x + 16.0)
@@ -370,6 +391,10 @@ func _draw_world_floor_patch(c: Control, vis: Rect2, zoom: float, theme_id: Stri
 		base = Color("#DFEFF7")
 		grid_col = Color(0.45, 0.68, 0.81, 0.35)
 		step = 210.0
+	elif theme_id == "hawaii_rainforest":
+		base = Color("#C6A87D")
+		grid_col = Color(0.38, 0.54, 0.32, 0.28)
+		step = 220.0
 	c.draw_rect(Rect2(Vector2.ZERO, c.size), base, true)
 
 	# Herringbone / terrazzo / zone highlights matching the exact real room!
@@ -434,12 +459,15 @@ func _draw_world_floor_patch(c: Control, vis: Rect2, zoom: float, theme_id: Stri
 func _draw_world_artwork_in_photo(c: Control, art_item: Dictionary, origin: Vector2, zoom: float, theme_id: String) -> void:
 	var pos: Vector2 = (art_item.pos - origin) * zoom
 	var sc: float = float(art_item.get("scale", 1.2)) * zoom
-	var is_ice := theme_id == "north_pole_ice_cave"
-	var frect := Rect2(pos + (Vector2(-58.0, -42.0) if is_ice else Vector2(-43.0, -56.0)) * sc, (Vector2(116.0, 84.0) if is_ice else Vector2(86.0, 112.0)) * sc)
-	var irect := Rect2(pos + (Vector2(-50.0, -34.0) if is_ice else Vector2(-35.0, -48.0)) * sc, (Vector2(100.0, 68.0) if is_ice else Vector2(70.0, 96.0)) * sc)
-	if is_ice:
+	var is_wide_frame := theme_id in ["north_pole_ice_cave", "hawaii_rainforest"]
+	var frect := Rect2(pos + (Vector2(-58.0, -42.0) if is_wide_frame else Vector2(-43.0, -56.0)) * sc, (Vector2(116.0, 84.0) if is_wide_frame else Vector2(86.0, 112.0)) * sc)
+	var irect := Rect2(pos + (Vector2(-50.0, -34.0) if is_wide_frame else Vector2(-35.0, -48.0)) * sc, (Vector2(100.0, 68.0) if is_wide_frame else Vector2(70.0, 96.0)) * sc)
+	if theme_id == "north_pole_ice_cave":
 		c.draw_rect(frect, Color("#4D7B93"), true)
 		c.draw_rect(frect.grow(-2.2 * sc), Color("#C2E4F2"), true)
+	elif theme_id == "hawaii_rainforest":
+		c.draw_rect(frect, Color("#4A321F"), true)
+		c.draw_rect(frect.grow(-2.2 * sc), Color("#C39B58"), true)
 	elif theme_id == "la_modern":
 		c.draw_rect(frect, Color("#2A2E35"), true)
 		c.draw_rect(frect.grow(-2.0 * sc), Color("#FAFAFA"), true)
@@ -467,6 +495,10 @@ func _draw_world_wall_in_photo(c: Control, wall_item: Dictionary, origin: Vector
 				var sh := lrect.size.x * 1.48
 				c.draw_colored_polygon(PackedVector2Array([Vector2(cx - hw, base_y - 3.0 * zoom), Vector2(cx - 1.5 * zoom, base_y - sh), Vector2(cx, base_y)]), Color("#A7CFE3"))
 				c.draw_colored_polygon(PackedVector2Array([Vector2(cx, base_y), Vector2(cx - 1.5 * zoom, base_y - sh), Vector2(cx + hw, base_y - 3.0 * zoom)]), Color("#EFFAFE"))
+				return
+			elif theme_id == "hawaii_rainforest":
+				c.draw_circle(lrect.get_center(), lrect.size.x * 0.48, Color("#595650"))
+				c.draw_circle(lrect.get_center() + Vector2(0.0, -lrect.size.y * 0.16), lrect.size.x * 0.36, Color("#4D7E45"))
 				return
 			prop_tex = COLUMN_TEXTURE
 		"registration_desk":
@@ -497,6 +529,10 @@ func _draw_world_wall_in_photo(c: Control, wall_item: Dictionary, origin: Vector
 		c.draw_rect(Rect2(front.position.x, front.end.y - vh * 0.30, front.size.x, vh * 0.30), Color("#78A6BE"), true)
 		c.draw_rect(raised, Color("#E3F3FA"), true)
 		c.draw_rect(raised, Color("#739EB5"), false, 1.0)
+	elif theme_id == "hawaii_rainforest":
+		c.draw_rect(front, Color("#65503D"), true)
+		c.draw_rect(raised, Color("#467743"), true)
+		c.draw_rect(raised, Color("#294A2A"), false, 1.0)
 	elif theme_id == "ny_natural_history":
 		c.draw_rect(front, Color("#E0D6C3"), true)
 		c.draw_rect(Rect2(front.position.x, front.end.y - vh * 0.55, front.size.x, vh * 0.55), Color("#6D4D35"), true)

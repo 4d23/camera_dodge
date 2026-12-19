@@ -15,6 +15,7 @@ const SHOP_CREAM_COLOR := Color("#C97C84")
 var player: CharacterBody2D
 var level: MuseumLevel
 var floor_number := 0
+var world_size := WORLD_SIZE
 
 var _cached_walls: Array[Dictionary] = []
 var _cached_artworks: Array[MuseumArtwork] = []
@@ -29,6 +30,7 @@ func configure(player_node: CharacterBody2D, level_node: MuseumLevel, floor: int
 func set_level(level_node: MuseumLevel, floor: int) -> void:
 	level = level_node
 	floor_number = floor
+	world_size = level.get_world_size() if (level != null and level.has_method("get_world_size")) else WORLD_SIZE
 	_rebuild_level_cache()
 	_last_player_pos = Vector2.INF
 	_last_visited_mask = -1
@@ -81,10 +83,11 @@ func _draw() -> void:
 	draw_rect(card_rect, CARD_BORDER, false, 1.2)
 
 	var font: Font = SERIF_FONT if SERIF_FONT != null else ThemeDB.fallback_font
+	var plan_title := "TRAIL MAP · MĀNOA" if (level != null and level.plan_style == "hawaii_rainforest_trail") else ("FLOOR PLAN · L%d" % floor_number)
 	draw_string(
 		font,
 		Vector2(10.0, 15.0),
-		"FLOOR PLAN · L%d" % floor_number,
+		plan_title,
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,
 		9,
@@ -93,18 +96,18 @@ func _draw() -> void:
 
 	var available_rect := Rect2(Vector2(10.0, 21.0), size - Vector2(20.0, 29.0))
 	var scale_factor := minf(
-		available_rect.size.x / WORLD_SIZE.x,
-		available_rect.size.y / WORLD_SIZE.y
+		available_rect.size.x / world_size.x,
+		available_rect.size.y / world_size.y
 	)
-	var map_size := WORLD_SIZE * scale_factor
+	var map_size := world_size * scale_factor
 	var map_rect := Rect2(available_rect.position + (available_rect.size - map_size) * 0.5, map_size)
 	draw_rect(map_rect, PLAN_BG, true)
 
 	var viewport_size := get_viewport_rect().size
 	var half_view := viewport_size * 0.5
 	var camera_center := Vector2(
-		clampf(player.global_position.x, half_view.x, WORLD_SIZE.x - half_view.x),
-		clampf(player.global_position.y, half_view.y, WORLD_SIZE.y - half_view.y)
+		clampf(player.global_position.x, half_view.x, maxf(world_size.x - half_view.x, half_view.x)),
+		clampf(player.global_position.y, half_view.y, maxf(world_size.y - half_view.y, half_view.y))
 	)
 	var visible_world_rect := Rect2(camera_center - half_view, viewport_size)
 	var visible_map_rect := Rect2(

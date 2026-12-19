@@ -37,6 +37,8 @@ const HEADLINER_EXHIBITS := {
 	"TYRANNOSAURUS REX": 1.60,
 	"PERMAFROST WOOLLY MAMMOTH": 1.55,
 	"FROZEN ALIEN SPECIMEN": 1.50,
+	"ROPE BRIDGE RAVINE": 1.50,
+	"MANOA TWIN FALLS": 1.60,
 }
 
 const REQUIRED_CONFIG_KEYS := {
@@ -119,6 +121,8 @@ const REQUIRED_CONFIG_KEYS := {
 
 # --- World & Stage State ---
 var view_size: Vector2
+var world_size := WORLD_SIZE
+var movement_area := MOVEMENT_AREA
 var start_position := Vector2.ZERO
 var crowd_safe_position := Vector2.ZERO
 var exit_position := Vector2.ZERO
@@ -217,6 +221,7 @@ var _floor_attraction_indices: Array[int] = []
 var _floor_attraction_nav_cells: Array[Vector2i] = []
 var _floor_amenities: Array[Vector2] = []
 var _floor_map_pickups: Array[Dictionary] = []
+var _floor_creek_hazards: Array[Dictionary] = []
 var _corridor_path_cache: Dictionary = {}
 
 var _flash_fade_rate := 5.5
@@ -266,11 +271,17 @@ func _load_game_params() -> bool:
 
 func _apply_stage_overrides() -> void:
 	active_stage = STAGE_CATALOG.get_stage(STAGE_CATALOG.selected_stage_id)
+	world_size = WORLD_SIZE
+	movement_area = MOVEMENT_AREA
 	allowed_floors = [0, 1]
 	current_floor = 0
 	exit_floor = 0
 	if active_stage.is_empty():
 		return
+	if active_stage.has("world_size") and active_stage.world_size is Vector2:
+		world_size = active_stage.world_size
+	if active_stage.has("movement_area") and active_stage.movement_area is Rect2:
+		movement_area = active_stage.movement_area
 	allowed_floors.clear()
 	for f in active_stage.get("allowed_floors", [0, 1]):
 		allowed_floors.append(int(f))
@@ -442,9 +453,12 @@ func _refresh_floor_cache() -> void:
 	_floor_attraction_indices.clear()
 	_floor_amenities.clear()
 	_floor_map_pickups.clear()
-	_floor_amenities.append(WORLD_SIZE * 0.5)
+	_floor_creek_hazards.clear()
+	_floor_amenities.append(world_size * 0.5)
 
 	if _active_level != null:
+		if _active_level.has_method("creek_hazard_zones"):
+			_floor_creek_hazards = _active_level.creek_hazard_zones()
 		for rect: Rect2 in _active_level.wall_rects():
 			_floor_padded_walls.append(rect.grow(WALL_SPAWN_PADDING))
 		for wall in _active_level.get_node("Walls").get_children():
@@ -486,8 +500,8 @@ func _build_player() -> void:
 	player_camera.position_smoothing_speed = 6.0
 	player_camera.limit_left = 0
 	player_camera.limit_top = 0
-	player_camera.limit_right = int(WORLD_SIZE.x)
-	player_camera.limit_bottom = int(WORLD_SIZE.y)
+	player_camera.limit_right = int(world_size.x)
+	player_camera.limit_bottom = int(world_size.y)
 	player.add_child(player_camera)
 
 func _find_shops() -> void:
@@ -579,8 +593,9 @@ func _build_ui() -> void:
 
 	minimap = MuseumMinimap.new()
 	minimap.name = "Minimap"
-	minimap.position = Vector2(view_size.x - 254.0, 16.0)
-	minimap.size = Vector2(236.0, 192.0)
+	var wide_trail := world_size.x > world_size.y * 2.2
+	minimap.size = Vector2(284.0, 96.0) if wide_trail else Vector2(236.0, 192.0)
+	minimap.position = Vector2(view_size.x - minimap.size.x - 18.0, 16.0)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	minimap.configure(player, _current_level(), current_floor)
 	minimap.visible = false
@@ -868,8 +883,8 @@ func _spawn_crowd() -> void:
 				orca_pod_anchor = orca_pod_points[0]
 				for p_idx in range(1, orca_pod_points.size()):
 					var widened: Vector2 = orca_pod_anchor + (orca_pod_points[p_idx] - orca_pod_anchor) * 1.75
-					widened.x = clampf(widened.x, MOVEMENT_AREA.position.x + 48.0, MOVEMENT_AREA.end.x - 48.0)
-					widened.y = clampf(widened.y, MOVEMENT_AREA.position.y + 48.0, MOVEMENT_AREA.end.y - 48.0)
+					widened.x = clampf(widened.x, movement_area.position.x + 48.0, movement_area.end.x - 48.0)
+					widened.y = clampf(widened.y, movement_area.position.y + 48.0, movement_area.end.y - 48.0)
 					if not _inside_wall(widened):
 						orca_pod_points[p_idx] = widened
 				orca_pod_seed = rng.randi()
@@ -894,7 +909,7 @@ func _spawn_crowd() -> void:
 			"attractions": attraction_positions,
 			"attraction_weights": attraction_weights,
 			"seed": tourist_seed,
-			"bounds": MOVEMENT_AREA,
+			"bounds": movement_area,
 			"walls": level_walls,
 			"params": game_params.tourist,
 			"archetype": tourist_type,
@@ -930,9 +945,9 @@ func _spawn_crowd() -> void:
 		add_child(tourist)
 
 func _crowd_count_for_current_floor() -> int:
-	var usable_area := MOVEMENT_AREA.size.x * MOVEMENT_AREA.size.y
+	var usable_area := movement_area.size.x * movement_area.size.y
 	for wall: Rect2 in _current_level().wall_rects():
-		var covered_area := MOVEMENT_AREA.intersection(wall)
+		var covered_area := movement_area.intersection(wall)
 		usable_area -= covered_area.size.x * covered_area.size.y
 	var density := float(game_params.crowd.tourists_per_100k_pixels)
 	return maxi(roundi(maxf(usable_area, 0.0) / 100000.0 * density), 0)
@@ -943,11 +958,11 @@ func _build_tourist_navigation() -> AStarGrid2D:
 	grid.region = Rect2i(
 		0,
 		0,
-		ceili(MOVEMENT_AREA.size.x / cell_size),
-		ceili(MOVEMENT_AREA.size.y / cell_size)
+		ceili(movement_area.size.x / cell_size),
+		ceili(movement_area.size.y / cell_size)
 	)
 	grid.cell_size = Vector2(cell_size, cell_size)
-	grid.offset = MOVEMENT_AREA.position + Vector2.ONE * cell_size * 0.5
+	grid.offset = movement_area.position + Vector2.ONE * cell_size * 0.5
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 
@@ -1087,8 +1102,11 @@ func _is_valid_spawn_point(
 	existing_positions: Array[Vector2],
 	spacing: float
 ) -> bool:
-	if point.x < 110.0 or point.x > WORLD_SIZE.x - 110.0 or point.y < 140.0 or point.y > WORLD_SIZE.y - 140.0:
+	if point.x < 110.0 or point.x > world_size.x - 110.0 or point.y < 140.0 or point.y > world_size.y - 140.0:
 		return false
+	for hz in _floor_creek_hazards:
+		if (hz.rect as Rect2).grow(22.0).has_point(point):
+			return false
 	var safe_rad := start_exclusion_radius + 4.0
 	if point.distance_squared_to(crowd_safe_position) < safe_rad * safe_rad:
 		return false
@@ -1124,7 +1142,7 @@ func _pick_tourist_type(rng: RandomNumberGenerator, allow_elderly := true) -> St
 
 func _sample_anchor_candidate(rng: RandomNumberGenerator, floor_attractions: Array, amenities: Array[Vector2]) -> Vector2:
 	if floor_attractions.is_empty():
-		return Vector2(rng.randf_range(160.0, WORLD_SIZE.x - 160.0), rng.randf_range(180.0, WORLD_SIZE.y - 180.0))
+		return Vector2(rng.randf_range(160.0, world_size.x - 160.0), rng.randf_range(180.0, world_size.y - 180.0))
 
 	var role_roll := rng.randf()
 	if role_roll < 0.48:
@@ -1169,17 +1187,17 @@ func _nearest_nav_cell(world_point: Vector2) -> Vector2i:
 	return Vector2i(-1, -1)
 
 func _sample_crowd_position(rng: RandomNumberGenerator, existing_positions: Array[Vector2]) -> Vector2:
-	var valid_fallback := WORLD_SIZE * 0.5
+	var valid_fallback := world_size * 0.5
 	var found_valid := false
 	for attempt in 110:
 		var candidate := _sample_anchor_candidate(rng, _floor_attractions, _floor_amenities)
 		if attempt >= 75:
 			candidate = Vector2(
-				rng.randf_range(120.0, WORLD_SIZE.x - 120.0),
-				rng.randf_range(150.0, WORLD_SIZE.y - 150.0)
+				rng.randf_range(120.0, world_size.x - 120.0),
+				rng.randf_range(150.0, world_size.y - 150.0)
 			)
-		candidate.x = clampf(candidate.x, 110.0, WORLD_SIZE.x - 110.0)
-		candidate.y = clampf(candidate.y, 140.0, WORLD_SIZE.y - 140.0)
+		candidate.x = clampf(candidate.x, 110.0, world_size.x - 110.0)
+		candidate.y = clampf(candidate.y, 140.0, world_size.y - 140.0)
 		if not _is_valid_spawn_point(candidate, [], 0.0):
 			continue
 		valid_fallback = candidate
@@ -1188,12 +1206,12 @@ func _sample_crowd_position(rng: RandomNumberGenerator, existing_positions: Arra
 			return candidate
 	if found_valid:
 		return valid_fallback
-	var away_center := (WORLD_SIZE * 0.5 - crowd_safe_position).normalized()
+	var away_center := (world_size * 0.5 - crowd_safe_position).normalized()
 	if away_center.length_squared() < 0.1:
 		away_center = Vector2.RIGHT
 	return (crowd_safe_position + away_center * (start_exclusion_radius + 48.0)).clamp(
 		Vector2(115.0, 145.0),
-		WORLD_SIZE - Vector2(115.0, 145.0)
+		world_size - Vector2(115.0, 145.0)
 	)
 
 func _inside_wall(point: Vector2) -> bool:
@@ -1213,9 +1231,30 @@ func _process(delta: float) -> void:
 	if game_over:
 		return
 	_check_map_pickup()
+	_check_creek_hazards()
 	_update_shops(delta)
 	_update_artwork_visits(delta)
 	_check_level_transitions()
+
+func _check_creek_hazards() -> void:
+	if _floor_creek_hazards.is_empty():
+		return
+	var p_pos := player.global_position
+	for hz in _floor_creek_hazards:
+		if (hz.rect as Rect2).has_point(p_pos):
+			_spawn_photo_impact()
+			player.global_position = hz.respawn
+			player.velocity = Vector2.ZERO
+			player.knockback_timer = 0.0
+			player.dash_timer = 0.0
+			player.energy = maxf(player.energy - 15.0, 0.0)
+			player.hit()
+			camera_shake_duration = 0.22
+			camera_shake_timer = 0.22
+			if status_label != null:
+				status_label.text = "Splashed into the jungle creek! Washed back to the trail bank (-15 Energy)"
+			_update_energy_ui()
+			return
 
 func _update_feedback_effects(delta: float) -> void:
 	if flash_overlay.color.a > 0.0:
@@ -1664,6 +1703,15 @@ func _describe_photobomb_location(p_pos: Vector2, level: MuseumLevel) -> String:
 					return "Permafrost Mammoth Rotunda"
 				if p_pos.distance_squared_to(Vector2(820.0, 330.0)) < 195.0 * 195.0:
 					return "Meteorite Crater Vault"
+			"hawaii_rainforest_trail":
+				if Rect2(2150.0, 340.0, 540.0, 220.0).has_point(p_pos):
+					return "On Rope Suspension Bridge"
+				if Rect2(3020.0, 140.0, 760.0, 230.0).has_point(p_pos):
+					return "Canopy Wooden Boardwalk"
+				if Rect2(3020.0, 550.0, 760.0, 240.0).has_point(p_pos):
+					return "Creek Stepping-Stones"
+				if p_pos.x >= 4000.0:
+					return "Mānoa Twin Falls Lagoon"
 	var nearest_dist_sq := INF
 	var nearest_title := ""
 	for attr in _floor_attractions:
@@ -1683,8 +1731,8 @@ func _record_photobomb_snapshot(source_tourist: CameraTourist, funny_idx: int) -
 	if source_tourist != null and is_instance_valid(source_tourist):
 		cam_center = p_pos.lerp(source_tourist.global_position, 0.22)
 	var view_dims := Vector2(400.0, 276.0)
-	cam_center.x = clampf(cam_center.x, 65.0 + view_dims.x * 0.5, WORLD_SIZE.x - 65.0 - view_dims.x * 0.5)
-	cam_center.y = clampf(cam_center.y, 90.0 + view_dims.y * 0.5, WORLD_SIZE.y - 90.0 - view_dims.y * 0.5)
+	cam_center.x = clampf(cam_center.x, 65.0 + view_dims.x * 0.5, world_size.x - 65.0 - view_dims.x * 0.5)
+	cam_center.y = clampf(cam_center.y, 90.0 + view_dims.y * 0.5, world_size.y - 90.0 - view_dims.y * 0.5)
 	var cam_world_rect := Rect2(cam_center - view_dims * 0.5, view_dims)
 	var capture_bounds := cam_world_rect.grow(110.0)
 

@@ -44,6 +44,7 @@ func _run() -> void:
 	await _test_north_pole_stage_and_ice_physics()
 	await _test_smart_camera_framing_and_itineraries()
 	await _test_difficulty_quota_fail_and_paparazzi()
+	await _test_hawaii_rainforest_side_scroller()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(suite_temp_save))
 	STAGE_CATALOG.save_path_override = ""
 	if failures == 0:
@@ -812,7 +813,7 @@ func _test_stage_menu_and_progression() -> void:
 	get_root().add_child(menu)
 	await process_frame
 	_expect(menu.globe_view != null and menu.globe_view.earth_mesh_instance != null, "stage menu renders the 3D rotatable Earth globe")
-	_expect(menu.city_tab_buttons.size() == 4 and menu.dossier_card != null and menu.enter_button != null, "stage menu renders 4 destination tabs and the museum dossier card")
+	_expect(menu.city_tab_buttons.size() == 5 and menu.dossier_card != null and menu.enter_button != null, "stage menu renders 5 destination tabs and the museum dossier card")
 	var preview := menu.dossier_card.find_child("ArtworkPreview", true, false) as TextureRect
 	var desc_lbl := menu.dossier_card.find_child("StageDescription", true, false) as Label
 	_expect(preview != null and preview.clip_contents and preview.size.x <= 220.0 and preview.size.y <= 170.0, "dossier artwork preview fits and clips inside its gilt frame")
@@ -826,10 +827,11 @@ func _test_stage_menu_and_progression() -> void:
 		STAGE_CATALOG.is_stage_unlocked(0)
 		and STAGE_CATALOG.is_stage_unlocked(1)
 		and STAGE_CATALOG.is_stage_unlocked(2)
-		and STAGE_CATALOG.is_stage_unlocked(3),
-		"all four world destinations (Paris, Los Angeles, New York, and North Pole) are unlocked from the beginning"
+		and STAGE_CATALOG.is_stage_unlocked(3)
+		and STAGE_CATALOG.is_stage_unlocked(4),
+		"all five world destinations (Paris, Los Angeles, New York, North Pole, and Hawaii) are unlocked from the beginning"
 	)
-	for dest_idx in 4:
+	for dest_idx in 5:
 		menu.select_destination(dest_idx)
 		await process_frame
 		_expect(not menu.enter_button.disabled, "Stage %d Enter Museum button is enabled from the start" % (dest_idx + 1))
@@ -961,17 +963,18 @@ func _test_stage_menu_and_progression() -> void:
 	STAGE_CATALOG.selected_stage_id = ""
 
 func _test_collection_gallery() -> void:
-	print("Collection gallery (33 world exhibits and museum spots)")
+	print("Collection gallery (39 world exhibits and museum spots)")
 	STAGE_CATALOG.reset_progress()
 	STAGE_CATALOG.selected_stage_id = ""
 	_expect(
-		STAGE_CATALOG.gallery_entries("all").size() == 33
+		STAGE_CATALOG.gallery_entries("all").size() == 39
 		and STAGE_CATALOG.gallery_entries("louvre").size() == 10
 		and STAGE_CATALOG.gallery_entries("la_modern").size() == 6
 		and STAGE_CATALOG.gallery_entries("ny_natural_history").size() == 6
 		and STAGE_CATALOG.gallery_entries("north_pole").size() == 6
+		and STAGE_CATALOG.gallery_entries("hawaii_rainforest").size() == 6
 		and STAGE_CATALOG.gallery_entries("spot").size() == 5,
-		"gallery catalog lists 10 Paris, 6 LA, 6 NY, 6 North Pole exhibits, and 5 museum spots (33 total)"
+		"gallery catalog lists 10 Paris, 6 LA, 6 NY, 6 North Pole, 6 Hawaii exhibits, and 5 museum spots (39 total)"
 	)
 	_expect(STAGE_CATALOG.discovered_count() == 0, "all gallery entries begin undiscovered")
 
@@ -1017,7 +1020,7 @@ func _test_collection_gallery() -> void:
 	await process_frame
 	menu.show_gallery("all")
 	await process_frame
-	_expect(menu.view_mode == "gallery" and menu.gallery_tiles.size() == 33, "Collection Gallery view renders all 33 archive tiles")
+	_expect(menu.view_mode == "gallery" and menu.gallery_tiles.size() == 39, "Collection Gallery view renders all 39 archive tiles")
 
 	# Index 0 (CODE OF HAMMURABI) was visited; index 1 (THE SEATED SCRIBE) was not.
 	menu.select_gallery_entry(0)
@@ -1043,6 +1046,10 @@ func _test_collection_gallery() -> void:
 	menu.set_gallery_filter("north_pole")
 	await process_frame
 	_expect(menu.gallery_tiles.size() == 6, "North Pole Arctic filter narrows the grid to the 6 frozen cave exhibits")
+
+	menu.set_gallery_filter("hawaii_rainforest")
+	await process_frame
+	_expect(menu.gallery_tiles.size() == 6, "Hawaii Rainforest filter narrows the grid to the 6 rainforest trail viewpoints")
 
 	menu.set_gallery_filter("spot")
 	await process_frame
@@ -1485,6 +1492,72 @@ func _test_difficulty_quota_fail_and_paparazzi() -> void:
 	track_player.queue_free()
 	await process_frame
 
+func _test_hawaii_rainforest_side_scroller() -> void:
+	print("Hawaii Stage V: 4800x900 side-scrolling rainforest trail, rope bridge, creek splash & local outfits")
+	var hw_player_ok := true
+	for pose_n in ["front", "back", "side", "walk", "hide", "dash", "side_a", "side_b", "side_c", "side_d", "back_a", "back_b", "funny_0", "funny_1", "funny_2", "funny_3", "funny_4", "funny_5"]:
+		if not ResourceLoader.exists("res://assets/player/hawaii/player_%s.png" % pose_n):
+			hw_player_ok = false
+			printerr("Missing hawaii player sprite: ", pose_n)
+	_expect(hw_player_ok, "all 18 Hawaii tropical-hiker player pose, walk, and photobomb sprites exist")
+
+	var hw_npcs_ok := true
+	for art_type in ["regular", "kid", "influencer", "guide", "elderly"]:
+		var req: Array = CameraTourist.POSE_NAMES[art_type] + ["side_a", "side_b", "side_c", "side_d", "back_a", "back_b"]
+		for p_name in req:
+			var p_path := "res://assets/tourists/hawaii/%s_%s.png" % [art_type, p_name]
+			if not ResourceLoader.exists(p_path):
+				hw_npcs_ok = false
+				printerr("Missing hawaii NPC sprite: ", p_path)
+	_expect(hw_npcs_ok, "all 60 Hawaii trail NPC sprites (Aloha photographer, trail sprinter, selfie influencer, ranger guide, sun-hat hiker) exist")
+
+	STAGE_CATALOG.selected_stage_id = "stage_5"
+	var stage5 := MAIN_SCENE.instantiate()
+	get_root().add_child(stage5)
+	await process_frame
+	stage5.set_process(false)
+	stage5.player.set_physics_process(false)
+	for member in stage5.crowd_nodes:
+		member.set_physics_process(false)
+
+	_expect(
+		stage5.world_size.is_equal_approx(Vector2(4800.0, 900.0))
+		and stage5.player_camera.limit_right == 4800
+		and stage5.player_camera.limit_bottom == 900
+		and stage5.attractions.size() == 6
+		and stage5.get_node("Level0").plan_style == "hawaii_rainforest_trail"
+		and stage5.player.outfit_set == "hawaii"
+		and not stage5.crowd_nodes.is_empty()
+		and (stage5.crowd_nodes[0] as CameraTourist).outfit_set == "hawaii",
+		"Stage V loads the 4800x900 horizontal side-scrolling Hawaii Rainforest Trail with tropical outfits"
+	)
+	_validate_stage_floor_geometry(stage5, "Hawaii Rainforest Trail")
+
+	# Verify A* navigation connects west Banyan Trailhead across the Rope Bridge & Split Ridge to east Manoa Twin Falls!
+	var west_cell: Vector2i = stage5._nearest_nav_cell(Vector2(240.0, 465.0))
+	var east_cell: Vector2i = stage5._nearest_nav_cell(Vector2(4320.0, 340.0))
+	var full_trail_path: PackedVector2Array = stage5.tourist_navigation.get_point_path(west_cell, east_cell)
+	_expect(
+		full_trail_path.size() > 60,
+		"A* trail navigation connects Banyan Trailhead across the Rope Bridge to Manoa Twin Falls (%d waypoints)" % full_trail_path.size()
+	)
+
+	# Verify unrailed Rope Bridge / Creek hazard splashes the player back to the trail bank checkpoint (-15 Energy).
+	var energy_before: float = stage5.player.energy
+	var hazard: Dictionary = stage5._floor_creek_hazards[0]
+	stage5.player.invulnerable = false
+	stage5.player.global_position = (hazard.rect as Rect2).get_center()
+	stage5._check_creek_hazards()
+	_expect(
+		stage5.player.global_position.is_equal_approx(hazard.respawn)
+		and is_equal_approx(stage5.player.energy, energy_before - 15.0),
+		"stepping off the unrailed rope-bridge ravine splashes the player back to the bank checkpoint (-15 Energy)"
+	)
+
+	stage5.queue_free()
+	await process_frame
+	STAGE_CATALOG.selected_stage_id = ""
+
 func _validate_stage_floor_geometry(game: Node2D, stage_label: String) -> void:
 	var all_clean := true
 	for floor_index in game.allowed_floors:
@@ -1496,7 +1569,7 @@ func _validate_stage_floor_geometry(game: Node2D, stage_label: String) -> void:
 				if child is StaticBody2D:
 					all_clean = false
 		for rect: Rect2 in wall_rects:
-			if not Rect2(Vector2.ZERO, game.WORLD_SIZE).intersects(rect):
+			if not Rect2(Vector2.ZERO, game.world_size).intersects(rect):
 				all_clean = false
 		for art: MuseumArtwork in level.artwork_nodes():
 			var view_pt := art.viewing_position()

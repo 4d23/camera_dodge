@@ -8,6 +8,7 @@ const SERIF_FONT := UI_THEME.SERIF_FONT
 const SERIF_ITALIC_FONT := UI_THEME.SERIF_ITALIC_FONT
 const PLAYER_FRONT_TEXTURE := preload("res://assets/player/player_front.png")
 const PLAYER_ARCTIC_FRONT_TEXTURE := preload("res://assets/player/arctic/player_front.png")
+const PLAYER_HAWAII_FRONT_TEXTURE := preload("res://assets/player/hawaii/player_front.png")
 const STAGE_CATALOG := preload("res://scripts/stage_catalog.gd")
 const GLOBE_VIEW_SCRIPT := preload("res://scripts/globe_view.gd")
 const MAIN_SCENE_PATH := "res://main.tscn"
@@ -301,22 +302,22 @@ func _build_globe_and_dossier_view(_view: Vector2) -> void:
 	_style_serif(drag_hint, 12, Color("#686052"), true)
 	add_child(drag_hint)
 
-	# Quick-jump city pills below the 3D globe ("I · Paris", "II · Los Angeles", "III · New York").
+	# Quick-jump city pills below the 3D globe ("I · Paris" .. "V · Hawaii").
 	var tab_row := HBoxContainer.new()
-	tab_row.position = Vector2(215.0, 746.0)
-	tab_row.size = Vector2(610.0, 36.0)
+	tab_row.position = Vector2(175.0, 746.0)
+	tab_row.size = Vector2(690.0, 36.0)
 	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	tab_row.add_theme_constant_override("separation", 10)
+	tab_row.add_theme_constant_override("separation", 8)
 	add_child(tab_row)
 
-	var numerals := ["I", "II", "III", "IV"]
+	var numerals := ["I", "II", "III", "IV", "V"]
 	for i in count:
 		var st := STAGE_CATALOG.get_stage_by_index(i)
 		var unlocked := stage_buttons_unlocked[i]
 		var completed := completed_arr[i]
 		var tab := Button.new()
 		tab.name = "CityTab_%d" % i
-		tab.custom_minimum_size = Vector2(143.0, 34.0)
+		tab.custom_minimum_size = Vector2(124.0, 34.0)
 		tab.focus_mode = Control.FOCUS_NONE
 		var num_str: String = numerals[i] if i < numerals.size() else str(i + 1)
 		var suffix := " ✓" if completed else ("" if unlocked else " (Locked)")
@@ -377,10 +378,17 @@ func _refresh_destination_ui() -> void:
 
 func _current_mascot_texture(is_gallery: bool) -> Texture2D:
 	if is_gallery:
-		return PLAYER_ARCTIC_FRONT_TEXTURE if gallery_filter == "north_pole" else PLAYER_FRONT_TEXTURE
+		if gallery_filter == "north_pole":
+			return PLAYER_ARCTIC_FRONT_TEXTURE
+		if gallery_filter == "hawaii_rainforest":
+			return PLAYER_HAWAII_FRONT_TEXTURE
+		return PLAYER_FRONT_TEXTURE
 	var st := STAGE_CATALOG.get_stage_by_index(selected_index)
-	if String(st.get("player_outfit", "")) == "arctic":
+	var outfit := String(st.get("player_outfit", ""))
+	if outfit == "arctic":
 		return PLAYER_ARCTIC_FRONT_TEXTURE
+	if outfit == "hawaii":
+		return PLAYER_HAWAII_FRONT_TEXTURE
 	return PLAYER_FRONT_TEXTURE
 
 func _populate_dossier_card() -> void:
@@ -619,6 +627,7 @@ func _build_gallery_view(_view: Vector2) -> void:
 		["la_modern", "LA (%d / 6)" % STAGE_CATALOG.discovered_count("la_modern", progress)],
 		["ny_natural_history", "NY (%d / 6)" % STAGE_CATALOG.discovered_count("ny_natural_history", progress)],
 		["north_pole", "Arctic (%d / 6)" % STAGE_CATALOG.discovered_count("north_pole", progress)],
+		["hawaii_rainforest", "Hawaii (%d / 6)" % STAGE_CATALOG.discovered_count("hawaii_rainforest", progress)],
 		["spot", "Spots (%d / 5)" % STAGE_CATALOG.discovered_count("spot", progress)],
 	]
 	var filter_x := 64.0
@@ -629,7 +638,7 @@ func _build_gallery_view(_view: Vector2) -> void:
 		f_btn.name = "FilterButton_%s" % f_key
 		f_btn.text = f_label
 		f_btn.position = Vector2(filter_x, 172.0)
-		f_btn.size = Vector2(148.0, 30.0)
+		f_btn.size = Vector2(127.0, 30.0)
 		f_btn.focus_mode = Control.FOCUS_NONE
 		f_btn.add_theme_font_override("font", SERIF_FONT)
 		f_btn.add_theme_font_size_override("font_size", 11)
@@ -652,16 +661,16 @@ func _build_gallery_view(_view: Vector2) -> void:
 		f_btn.pressed.connect(func(): set_gallery_filter(f_key))
 		add_child(f_btn)
 		filter_buttons[f_key] = f_btn
-		filter_x += 155.0
+		filter_x += 133.5
 
 	var compact := gallery_entries_shown.size() > 15
 	var ultra_compact := gallery_entries_shown.size() > 30
-	gallery_columns = 6 if compact else 5
+	gallery_columns = 7 if ultra_compact else (6 if compact else 5)
 	var grid_x := 64.0
 	var grid_y := 214.0
-	var tile_w := 145.0 if compact else 174.0
+	var tile_w := 125.0 if ultra_compact else (145.0 if compact else 174.0)
 	var tile_h := 88.0 if ultra_compact else (106.0 if compact else 178.0)
-	var gap_x := 10.0 if compact else 12.5
+	var gap_x := 7.5 if ultra_compact else (10.0 if compact else 12.5)
 	var gap_y := 7.0 if ultra_compact else (9.0 if compact else 14.0)
 
 	for i in gallery_entries_shown.size():
@@ -1037,7 +1046,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if key in [KEY_ESCAPE, KEY_G]:
 			show_stages()
 		elif key == KEY_TAB:
-			var order := ["all", "louvre", "la_modern", "ny_natural_history", "north_pole", "spot"]
+			var order := ["all", "louvre", "la_modern", "ny_natural_history", "north_pole", "hawaii_rainforest", "spot"]
 			var next_f: String = order[(order.find(gallery_filter) + 1) % order.size()]
 			set_gallery_filter(next_f)
 		elif key in [KEY_LEFT, KEY_A]:
@@ -1066,6 +1075,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		select_destination(2)
 	elif key == KEY_4:
 		select_destination(3)
+	elif key == KEY_5:
+		select_destination(4)
 
 func _move_gallery_selection(delta_idx: int) -> void:
 	var count := gallery_entries_shown.size()
